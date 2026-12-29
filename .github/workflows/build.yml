@@ -11,6 +11,11 @@ jobs:
         with: { gradle-version: '8.7' }
       - run: unzip -o proyecto.zip
       - run: echo "rootProject.name = 'CubeShade'" >> settings.gradle
+      - run: |
+          mkdir -p app/src/main/res/drawable
+          echo '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#14213D" android:pathData="M0,0h108v108h-108z"/><path android:fillColor="#FFD166" android:pathData="M54,24L80,39L54,54L28,39z"/><path android:fillColor="#3A86FF" android:pathData="M28,39L54,54V84L28,69z"/><path android:fillColor="#8338EC" android:pathData="M80,39L54,54V84L80,69z"/></vector>' > app/src/main/res/drawable/icono.xml
+          sed -i 's|android:label="Lanzador Beta"|android:label="CubeShade" android:icon="@drawable/icono"|' app/src/main/AndroidManifest.xml
+          sed -i "s/versionCode 1; versionName '0.1'/versionCode 2; versionName '0.2'/" app/build.gradle
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

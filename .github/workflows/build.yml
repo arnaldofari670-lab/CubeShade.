@@ -23,7 +23,7 @@ jobs:
               namespace 'com.lanzador.beta'
               compileSdk 34
               defaultConfig {
-                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 4; versionName '0.4'
+                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 5; versionName '0.5'
                   ndk { abiFilters 'arm64-v8a' }
               }
               externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
@@ -44,30 +44,64 @@ jobs:
           #include <stdio.h>
           #include <stdlib.h>
           #include <string.h>
+          #include <time.h>
           #include <GLES2/gl2.h>
           static int modo, fuerza, cambiados, puesto;
           static char ruta[512];
 
+          static void mi_uso(GLuint p) {
+              glUseProgram(p);
+              if (!p) return;
+              GLint u = glGetUniformLocation(p, "cs_t");
+              if (u < 0) return;
+              struct timespec t;
+              clock_gettime(CLOCK_MONOTONIC, &t);
+              glUniform1f(u, (float)(t.tv_sec % 100) + t.tv_nsec / 1e9f);
+          }
+
           static void mi_fuente(GLuint s, GLsizei n, const GLchar* const* str, const GLint* len) {
               GLint tipo = 0;
               glGetShaderiv(s, GL_SHADER_TYPE, &tipo);
-              if (tipo != GL_FRAGMENT_SHADER || modo == 0) { glShaderSource(s, n, str, len); return; }
+              static char src[8192], out[12000], fx[2048];
               size_t total = 0;
-              for (int i = 0; i < n; i++) total += (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
-              char* src = calloc(total + 1, 1);
-              for (int i = 0; i < n; i++) strncat(src, str[i], (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]));
+              for (int i = 0; i < n; i++) {
+                  size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
+                  if (total + l >= sizeof src) { glShaderSource(s, n, str, len); return; }
+                  memcpy(src + total, str[i], l);
+                  total += l;
+              }
+              src[total] = 0;
               char* fin = strrchr(src, '}');
-              if (!fin || !strstr(src, "gl_FragColor")) { glShaderSource(s, n, str, len); free(src); return; }
-              const char* ex = modo == 1 ? "c*vec3(1.2,0.93,0.72)" : modo == 2 ? "c*vec3(0.45,0.55,0.9)"
-                  : "mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.5)";
-              char* nuevo = malloc(total + 300);
-              sprintf(nuevo, "%.*s{vec3 c=gl_FragColor.rgb;gl_FragColor.rgb=mix(c,%s,float(%d)/100.0);}\n}",
-                      (int)(fin - src), src, ex, fuerza);
-              const GLchar* p = nuevo;
-              glShaderSource(s, 1, &p, NULL);
-              FILE* f = fopen(ruta, "w");
-              if (f) { fprintf(f, "Shaders modificados: %d", ++cambiados); fclose(f); }
-              free(nuevo); free(src);
+              if (!modo || !fin || !strstr(src, "main")) { glShaderSource(s, n, str, len); return; }
+              *fin = 0;
+              if (tipo == GL_VERTEX_SHADER) {
+                  if (!strstr(src, "in_pos")) { glShaderSource(s, n, str, len); return; }
+                  snprintf(out, sizeof out, "varying mediump vec3 cs_p;\n%s cs_p=in_pos;\n}", src);
+              } else {
+                  if (!strstr(src, "gl_FragColor")) { glShaderSource(s, n, str, len); return; }
+                  const char* luz = modo == 1 ? "vec3(1.2,0.93,0.72)" : modo == 2 ? "vec3(0.45,0.55,0.9)" : "vec3(1.08,1.08,1.05)";
+                  fx[0] = 0;
+                  if (strstr(src, "out_uv"))
+                      snprintf(fx, sizeof fx,
+                          "if(c.b>c.r*1.4&&c.b>c.g*1.1){"
+                          "float w=sin(cs_p.x*2.0+cs_t*2.0)*sin(cs_p.z*2.0+cs_t*1.6);"
+                          "c*=1.0+0.3*w*k;c=mix(c,vec3(0.6,0.75,1.0),0.25*k);"
+                          "c+=vec3(pow(max(w,0.0),6.0)*0.7*k);}");
+                  snprintf(out, sizeof out,
+                      "varying mediump vec3 cs_p;\nuniform mediump float cs_t;\n%s"
+                      "{float d=1.0/gl_FragCoord.w;if(d>1.5){vec3 c=gl_FragColor.rgb;float k=float(%d)/100.0;"
+                      "%s"
+                      "c*=mix(vec3(1.0),%s,k);"
+                      "c+=c*max(dot(c,vec3(0.3,0.59,0.11))-0.55,0.0)*k;"
+                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((d-12.0)/60.0,0.0,0.8)*k);"
+                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, fx, luz, luz);
+              }
+              const GLchar* q = out;
+              glShaderSource(s, 1, &q, NULL);
+              if (tipo == GL_FRAGMENT_SHADER) {
+                  FILE* f = fopen(ruta, "w");
+                  if (f) { fprintf(f, "Shaders modificados: %d", ++cambiados); fclose(f); }
+              }
           }
 
           static int buscar(struct dl_phdr_info* info, size_t sz, void* d) {
@@ -77,8 +111,10 @@ jobs:
               for (int i = 0; i < info->dlpi_phnum; i++)
                   if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) dyn = (void*)(base + info->dlpi_phdr[i].p_vaddr);
               if (!dyn) return 0;
-              const ElfW(Sym)* sym = NULL; const char* txt = NULL;
-              ElfW(Rela)* t[2] = {0}; size_t tam[2] = {0};
+              const ElfW(Sym)* sym = NULL;
+              const char* txt = NULL;
+              ElfW(Rela)* t[2] = {0};
+              size_t tam[2] = {0};
               for (; dyn->d_tag != DT_NULL; dyn++) {
                   if (dyn->d_tag == DT_SYMTAB) sym = (void*)(base + dyn->d_un.d_ptr);
                   if (dyn->d_tag == DT_STRTAB) txt = (void*)(base + dyn->d_un.d_ptr);
@@ -91,17 +127,23 @@ jobs:
               for (int k = 0; k < 2; k++)
                   for (size_t i = 0; t[k] && i < tam[k] / sizeof(ElfW(Rela)); i++) {
                       size_t n = ELF64_R_SYM(t[k][i].r_info);
-                      if (!n || strcmp(txt + sym[n].st_name, "glShaderSource")) continue;
+                      if (!n) continue;
+                      const char* nom = txt + sym[n].st_name;
+                      void* f = NULL;
+                      if (!strcmp(nom, "glShaderSource")) f = (void*)mi_fuente;
+                      else if (!strcmp(nom, "glUseProgram")) f = (void*)mi_uso;
+                      if (!f) continue;
                       void** hueco = (void**)(base + t[k][i].r_offset);
                       if (mprotect((void*)((uintptr_t)hueco & ~(pag - 1)), pag, PROT_READ | PROT_WRITE)) continue;
-                      *hueco = (void*)mi_fuente;
+                      *hueco = f;
                       puesto = 1;
                   }
               return 1;
           }
 
           JNIEXPORT jboolean JNICALL Java_com_lanzador_beta_App_instalar(JNIEnv* e, jclass c, jint m, jint f, jstring r) {
-              modo = m; fuerza = f;
+              modo = m;
+              fuerza = f;
               const char* s = (*e)->GetStringUTFChars(e, r, 0);
               snprintf(ruta, sizeof ruta, "%s", s);
               (*e)->ReleaseStringUTFChars(e, r, s);
@@ -171,7 +213,9 @@ jobs:
                   String[] n = {"Sin shader", "Atardecer", "Noche", "Colores vivos"};
                   for (int i = 0; i < n.length; i++) {
                       RadioButton r = new RadioButton(this);
-                      r.setId(100 + i); r.setText(n[i]); g.addView(r);
+                      r.setId(100 + i);
+                      r.setText(n[i]);
+                      g.addView(r);
                   }
                   g.check(100 + p.getInt("modo", 0));
                   TextView t = new TextView(this);
@@ -183,7 +227,11 @@ jobs:
                   jugar.setText("Jugar");
                   texto = new TextView(this);
                   texto.setTextIsSelectable(true);
-                  caja.addView(g); caja.addView(t); caja.addView(fuerza); caja.addView(jugar); caja.addView(texto);
+                  caja.addView(g);
+                  caja.addView(t);
+                  caja.addView(fuerza);
+                  caja.addView(jugar);
+                  caja.addView(texto);
                   ScrollView s = new ScrollView(this);
                   s.addView(caja);
                   setContentView(s);
@@ -234,64 +282,4 @@ jobs:
           E
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
-        with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }      - run: |
-          python3 - <<'E'
-          p = 'app/src/main/cpp/cs.c'
-          s = open(p).read()
-          nuevo = r'''
-          static void mi_uso(GLuint p) {
-              glUseProgram(p);
-              GLint u = p ? glGetUniformLocation(p, "cs_t") : -1;
-              if (u < 0) return;
-              struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-              glUniform1f(u, (float)(t.tv_sec % 6283) + t.tv_nsec / 1e9f);
-          }
-          static void mi_fuente(GLuint s, GLsizei n, const GLchar* const* str, const GLint* len) {
-              GLint tipo = 0;
-              glGetShaderiv(s, GL_SHADER_TYPE, &tipo);
-              static char src[8192], out[12000], fx[2048];
-              size_t total = 0;
-              for (int i = 0; i < n; i++) {
-                  size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
-                  if (total + l >= sizeof src) { glShaderSource(s, n, str, len); return; }
-                  memcpy(src + total, str[i], l); total += l;
-              }
-              src[total] = 0;
-              char* fin = strrchr(src, '}');
-              if (!modo || !fin) { glShaderSource(s, n, str, len); return; }
-              *fin = 0;
-              if (tipo == GL_VERTEX_SHADER) {
-                  snprintf(out, sizeof out, "varying mediump vec3 cs_p;\n%s cs_p=in_pos;\n}", src);
-              } else {
-                  const char* luz = modo == 1 ? "vec3(1.2,0.93,0.72)" : modo == 2 ? "vec3(0.45,0.55,0.9)" : "vec3(1.08,1.08,1.05)";
-                  fx[0] = 0;
-                  if (strstr(src, "out_uv")) snprintf(fx, sizeof fx,
-                      "if(c.b>c.r*1.4&&c.b>c.g*1.1){"
-                      "float w=sin(cs_p.x*2.0+cs_t*2.0)*sin(cs_p.z*2.0+cs_t*1.6);"
-                      "c*=1.0+0.3*w*k;c=mix(c,vec3(0.6,0.75,1.0),0.25*k);"
-                      "c+=vec3(pow(max(w,0.0),6.0)*0.7*k);}");
-                  snprintf(out, sizeof out,
-                      "varying mediump vec3 cs_p;\nuniform mediump float cs_t;\n%s"
-                      "{float d=1.0/gl_FragCoord.w;if(d>1.5){vec3 c=gl_FragColor.rgb;float k=float(%d)/100.0;"
-                      "%s"
-                      "c*=mix(vec3(1.0),%s,k);"
-                      "c+=c*max(dot(c,vec3(0.3,0.59,0.11))-0.55,0.0)*k;"
-                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((d-12.0)/60.0,0.0,0.8)*k);"
-                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, fx, luz, luz);
-              }
-              const GLchar* q = out;
-              glShaderSource(s, 1, &q, NULL);
-              if (tipo == GL_FRAGMENT_SHADER) {
-                  FILE* f = fopen(ruta, "w");
-                  if (f) { fprintf(f, "Shaders modificados: %d", ++cambiados); fclose(f); }
-              }
-          }
-          '''
-          a = s.index('static void mi_fuente'); b = s.index('static int buscar')
-          s = '#include <time.h>\n' + s[:a] + nuevo + s[b:]
-          viejo = 'if (!n || strcmp(txt + sym[n].st_name, "glShaderSource")) continue;'
-          assert viejo in s
-          s = s.replace(viejo, 'if (!n) continue; const char* nom = txt + sym[n].st_name; void* f = !strcmp(nom, "glShaderSource") ? (void*)mi_fuente : !strcmp(nom, "glUseProgram") ? (void*)mi_uso : NULL; if (!f) continue;')
-          s = s.replace('*hueco = (void*)mi_fuente;', '*hueco = f;')
-          open(p, 'w').write(s)
-          E
+        with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

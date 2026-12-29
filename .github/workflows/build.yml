@@ -9,7 +9,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          mkdir -p app/src/main/java/com/lanzador/beta app/src/main/res/drawable
+          J=app/src/main/java/com/lanzador/beta
+          mkdir -p $J app/src/main/cpp app/src/main/res/drawable
           cat > settings.gradle <<'E'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -21,7 +22,189 @@ jobs:
           android {
               namespace 'com.lanzador.beta'
               compileSdk 34
-              defaultConfig { applicationId 'com.lanzador.beta'; minSdk 26; targetSdk 28; versionCode 3; versionName '0.3' }
+              defaultConfig {
+                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 4; versionName '0.4'
+                  ndk { abiFilters 'arm64-v8a' }
+              }
+              externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+          }
+          E
+          cat > app/src/main/cpp/CMakeLists.txt <<'E'
+          cmake_minimum_required(VERSION 3.22.1)
+          project(cs C)
+          add_library(cs SHARED cs.c)
+          target_link_libraries(cs GLESv2)
+          E
+          cat > app/src/main/cpp/cs.c <<'E'
+          #include <jni.h>
+          #include <link.h>
+          #include <elf.h>
+          #include <sys/mman.h>
+          #include <unistd.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <GLES2/gl2.h>
+          static int modo, fuerza, cambiados, puesto;
+          static char ruta[512];
+
+          static void mi_fuente(GLuint s, GLsizei n, const GLchar* const* str, const GLint* len) {
+              GLint tipo = 0;
+              glGetShaderiv(s, GL_SHADER_TYPE, &tipo);
+              if (tipo != GL_FRAGMENT_SHADER || modo == 0) { glShaderSource(s, n, str, len); return; }
+              size_t total = 0;
+              for (int i = 0; i < n; i++) total += (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
+              char* src = calloc(total + 1, 1);
+              for (int i = 0; i < n; i++) strncat(src, str[i], (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]));
+              char* fin = strrchr(src, '}');
+              if (!fin || !strstr(src, "gl_FragColor")) { glShaderSource(s, n, str, len); free(src); return; }
+              const char* ex = modo == 1 ? "c*vec3(1.2,0.93,0.72)" : modo == 2 ? "c*vec3(0.45,0.55,0.9)"
+                  : "mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.5)";
+              char* nuevo = malloc(total + 300);
+              sprintf(nuevo, "%.*s{vec3 c=gl_FragColor.rgb;gl_FragColor.rgb=mix(c,%s,float(%d)/100.0);}\n}",
+                      (int)(fin - src), src, ex, fuerza);
+              const GLchar* p = nuevo;
+              glShaderSource(s, 1, &p, NULL);
+              FILE* f = fopen(ruta, "w");
+              if (f) { fprintf(f, "Shaders modificados: %d", ++cambiados); fclose(f); }
+              free(nuevo); free(src);
+          }
+
+          static int buscar(struct dl_phdr_info* info, size_t sz, void* d) {
+              if (!info->dlpi_name || !strstr(info->dlpi_name, "libclassicube.so")) return 0;
+              ElfW(Addr) base = info->dlpi_addr;
+              const ElfW(Dyn)* dyn = NULL;
+              for (int i = 0; i < info->dlpi_phnum; i++)
+                  if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) dyn = (void*)(base + info->dlpi_phdr[i].p_vaddr);
+              if (!dyn) return 0;
+              const ElfW(Sym)* sym = NULL; const char* txt = NULL;
+              ElfW(Rela)* t[2] = {0}; size_t tam[2] = {0};
+              for (; dyn->d_tag != DT_NULL; dyn++) {
+                  if (dyn->d_tag == DT_SYMTAB) sym = (void*)(base + dyn->d_un.d_ptr);
+                  if (dyn->d_tag == DT_STRTAB) txt = (void*)(base + dyn->d_un.d_ptr);
+                  if (dyn->d_tag == DT_JMPREL) t[0] = (void*)(base + dyn->d_un.d_ptr);
+                  if (dyn->d_tag == DT_PLTRELSZ) tam[0] = dyn->d_un.d_val;
+                  if (dyn->d_tag == DT_RELA) t[1] = (void*)(base + dyn->d_un.d_ptr);
+                  if (dyn->d_tag == DT_RELASZ) tam[1] = dyn->d_un.d_val;
+              }
+              long pag = sysconf(_SC_PAGESIZE);
+              for (int k = 0; k < 2; k++)
+                  for (size_t i = 0; t[k] && i < tam[k] / sizeof(ElfW(Rela)); i++) {
+                      size_t n = ELF64_R_SYM(t[k][i].r_info);
+                      if (!n || strcmp(txt + sym[n].st_name, "glShaderSource")) continue;
+                      void** hueco = (void**)(base + t[k][i].r_offset);
+                      if (mprotect((void*)((uintptr_t)hueco & ~(pag - 1)), pag, PROT_READ | PROT_WRITE)) continue;
+                      *hueco = (void*)mi_fuente;
+                      puesto = 1;
+                  }
+              return 1;
+          }
+
+          JNIEXPORT jboolean JNICALL Java_com_lanzador_beta_App_instalar(JNIEnv* e, jclass c, jint m, jint f, jstring r) {
+              modo = m; fuerza = f;
+              const char* s = (*e)->GetStringUTFChars(e, r, 0);
+              snprintf(ruta, sizeof ruta, "%s", s);
+              (*e)->ReleaseStringUTFChars(e, r, s);
+              dl_iterate_phdr(buscar, NULL);
+              return puesto;
+          }
+          E
+          cat > $J/App.java <<'E'
+          package com.lanzador.beta;
+          import android.app.Application;
+          import android.content.*;
+          import android.content.pm.ApplicationInfo;
+          import java.io.*;
+          import java.lang.reflect.Method;
+          import java.util.*;
+
+          public class App extends Application {
+              static native boolean instalar(int modo, int fuerza, String ruta);
+              @Override protected void attachBaseContext(Context c) {
+                  super.attachBaseContext(c);
+                  if (!getProcessName().endsWith(":juego")) return;
+                  SharedPreferences p = c.getSharedPreferences("cs", 0);
+                  try {
+                      ApplicationInfo a = c.getPackageManager().getApplicationInfo("com.classicube.android.client", 0);
+                      ClassLoader cl = App.class.getClassLoader();
+                      Class<?> base = Class.forName("dalvik.system.BaseDexClassLoader");
+                      Method dex = base.getDeclaredMethod("addDexPath", String.class);
+                      dex.setAccessible(true);
+                      List<String> apks = new ArrayList<>();
+                      apks.add(a.sourceDir);
+                      if (a.splitSourceDirs != null) Collections.addAll(apks, a.splitSourceDirs);
+                      List<String> libs = new ArrayList<>();
+                      libs.add(a.nativeLibraryDir);
+                      for (String apk : apks) { dex.invoke(cl, apk); libs.add(apk + "!/lib/arm64-v8a"); }
+                      Method nat = base.getDeclaredMethod("addNativePath", Collection.class);
+                      nat.setAccessible(true);
+                      nat.invoke(cl, libs);
+                      System.loadLibrary("classicube");
+                      System.loadLibrary("cs");
+                      boolean ok = instalar(p.getInt("modo", 0), p.getInt("fuerza", 60),
+                          new File(c.getFilesDir(), "shaders.txt").getPath());
+                      p.edit().putString("info", ok ? "Enganche puesto" : "No se pudo enganchar").commit();
+                  } catch (Throwable e) {
+                      p.edit().putString("info", e.toString()).commit();
+                  }
+              }
+          }
+          E
+          cat > $J/MainActivity.java <<'E'
+          package com.lanzador.beta;
+          import android.app.*;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.widget.*;
+          import java.io.*;
+          import java.nio.file.Files;
+
+          public class MainActivity extends Activity {
+              TextView texto;
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  SharedPreferences p = getSharedPreferences("cs", 0);
+                  LinearLayout caja = new LinearLayout(this);
+                  caja.setOrientation(LinearLayout.VERTICAL);
+                  caja.setPadding(40, 60, 40, 40);
+                  RadioGroup g = new RadioGroup(this);
+                  String[] n = {"Sin shader", "Atardecer", "Noche", "Colores vivos"};
+                  for (int i = 0; i < n.length; i++) {
+                      RadioButton r = new RadioButton(this);
+                      r.setId(100 + i); r.setText(n[i]); g.addView(r);
+                  }
+                  g.check(100 + p.getInt("modo", 0));
+                  TextView t = new TextView(this);
+                  t.setText("Intensidad");
+                  SeekBar fuerza = new SeekBar(this);
+                  fuerza.setMax(100);
+                  fuerza.setProgress(p.getInt("fuerza", 60));
+                  Button jugar = new Button(this);
+                  jugar.setText("Jugar");
+                  texto = new TextView(this);
+                  texto.setTextIsSelectable(true);
+                  caja.addView(g); caja.addView(t); caja.addView(fuerza); caja.addView(jugar); caja.addView(texto);
+                  ScrollView s = new ScrollView(this);
+                  s.addView(caja);
+                  setContentView(s);
+                  jugar.setOnClickListener(v -> {
+                      p.edit().putInt("modo", g.getCheckedRadioButtonId() - 100).putInt("fuerza", fuerza.getProgress()).commit();
+                      new File(getFilesDir(), "shaders.txt").delete();
+                      for (ActivityManager.RunningAppProcessInfo i : getSystemService(ActivityManager.class).getRunningAppProcesses())
+                          if (i.processName.endsWith(":juego")) android.os.Process.killProcess(i.pid);
+                      startActivity(new Intent().setClassName(this, "com.classicube.MainActivity"));
+                  });
+              }
+              @Override protected void onResume() {
+                  super.onResume();
+                  String info = getSharedPreferences("cs", 0).getString("info", "");
+                  try {
+                      info += "\n" + new String(Files.readAllBytes(new File(getFilesDir(), "shaders.txt").toPath()));
+                  } catch (IOException e) {
+                      info += "\nShaders modificados: 0";
+                  }
+                  texto.setText(info);
+              }
           }
           E
           cat > app/src/main/res/drawable/icono.xml <<'E'
@@ -43,95 +226,11 @@ jobs:
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
               </activity>
-              <activity android:name="com.classicube.MainActivity"
+              <activity android:name="com.classicube.MainActivity" android:process=":juego"
                   android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
                   android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"/>
             </application>
           </manifest>
-          E
-          cat > app/src/main/java/com/lanzador/beta/App.java <<'E'
-          package com.lanzador.beta;
-          import android.app.Application;
-          import android.content.Context;
-          import android.content.pm.ApplicationInfo;
-          import android.os.Build;
-          import android.util.Log;
-          import java.lang.reflect.Method;
-          import java.util.*;
-
-          public class App extends Application {
-              static String estado = "";
-              @Override protected void attachBaseContext(Context c) {
-                  super.attachBaseContext(c);
-                  Thread.UncaughtExceptionHandler antes = Thread.getDefaultUncaughtExceptionHandler();
-                  Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-                      getSharedPreferences("cs", 0).edit().putString("error", Log.getStackTraceString(e)).commit();
-                      antes.uncaughtException(t, e);
-                  });
-                  try {
-                      ApplicationInfo a = c.getPackageManager().getApplicationInfo("com.classicube.android.client", 0);
-                      ClassLoader cl = App.class.getClassLoader();
-                      Class<?> base = Class.forName("dalvik.system.BaseDexClassLoader");
-                      Method dex = base.getDeclaredMethod("addDexPath", String.class);
-                      dex.setAccessible(true);
-                      List<String> apks = new ArrayList<>();
-                      apks.add(a.sourceDir);
-                      if (a.splitSourceDirs != null) Collections.addAll(apks, a.splitSourceDirs);
-                      List<String> libs = new ArrayList<>();
-                      libs.add(a.nativeLibraryDir);
-                      for (String apk : apks) {
-                          dex.invoke(cl, apk);
-                          libs.add(apk + "!/lib/" + Build.SUPPORTED_ABIS[0]);
-                      }
-                      Method nat = base.getDeclaredMethod("addNativePath", Collection.class);
-                      nat.setAccessible(true);
-                      nat.invoke(cl, libs);
-                      estado = "Listo para jugar";
-                  } catch (Throwable e) {
-                      estado = "No se pudo preparar: " + e;
-                  }
-              }
-          }
-          E
-          cat > app/src/main/java/com/lanzador/beta/MainActivity.java <<'E'
-          package com.lanzador.beta;
-          import android.app.Activity;
-          import android.content.*;
-          import android.os.Bundle;
-          import android.widget.*;
-
-          public class MainActivity extends Activity {
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  LinearLayout caja = new LinearLayout(this);
-                  caja.setOrientation(LinearLayout.VERTICAL);
-                  caja.setPadding(40, 100, 40, 40);
-                  Button jugar = new Button(this);
-                  jugar.setText("Jugar");
-                  Button copiar = new Button(this);
-                  copiar.setText("Copiar resultado");
-                  TextView texto = new TextView(this);
-                  String error = getSharedPreferences("cs", 0).getString("error", "");
-                  texto.setText(App.estado + "\n" + error);
-                  texto.setTextIsSelectable(true);
-                  caja.addView(jugar);
-                  caja.addView(copiar);
-                  caja.addView(texto);
-                  ScrollView s = new ScrollView(this);
-                  s.addView(caja);
-                  setContentView(s);
-                  jugar.setOnClickListener(v -> {
-                      getSharedPreferences("cs", 0).edit().remove("error").commit();
-                      try {
-                          startActivity(new Intent().setClassName(this, "com.classicube.MainActivity"));
-                      } catch (Throwable e) {
-                          texto.setText(e.toString());
-                      }
-                  });
-                  copiar.setOnClickListener(v -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                      .setPrimaryClip(ClipData.newPlainText("log", texto.getText())));
-              }
-          }
           E
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4

@@ -4,18 +4,135 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
-      - run: unzip -o proyecto.zip
-      - run: echo "rootProject.name = 'CubeShade'" >> settings.gradle
       - run: |
-          mkdir -p app/src/main/res/drawable
-          echo '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#14213D" android:pathData="M0,0h108v108h-108z"/><path android:fillColor="#FFD166" android:pathData="M54,24L80,39L54,54L28,39z"/><path android:fillColor="#3A86FF" android:pathData="M28,39L54,54V84L28,69z"/><path android:fillColor="#8338EC" android:pathData="M80,39L54,54V84L80,69z"/></vector>' > app/src/main/res/drawable/icono.xml
-          sed -i 's|android:label="Lanzador Beta"|android:label="CubeShade" android:icon="@drawable/icono"|' app/src/main/AndroidManifest.xml
-          sed -i "s/versionCode 1; versionName '0.1'/versionCode 2; versionName '0.2'/" app/build.gradle
+          mkdir -p app/src/main/java/com/lanzador/beta app/src/main/res/drawable
+          cat > settings.gradle <<'E'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'CubeShade'
+          include ':app'
+          E
+          cat > app/build.gradle <<'E'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.lanzador.beta'
+              compileSdk 34
+              defaultConfig { applicationId 'com.lanzador.beta'; minSdk 26; targetSdk 28; versionCode 3; versionName '0.3' }
+          }
+          E
+          cat > app/src/main/res/drawable/icono.xml <<'E'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#14213D" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#FFD166" android:pathData="M54,24L80,39L54,54L28,39z"/>
+            <path android:fillColor="#3A86FF" android:pathData="M28,39L54,54V84L28,69z"/>
+            <path android:fillColor="#8338EC" android:pathData="M80,39L54,54V84L80,69z"/>
+          </vector>
+          E
+          cat > app/src/main/AndroidManifest.xml <<'E'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <queries><package android:name="com.classicube.android.client"/></queries>
+            <application android:name=".App" android:label="CubeShade" android:icon="@drawable/icono">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <activity android:name="com.classicube.MainActivity"
+                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+                  android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"/>
+            </application>
+          </manifest>
+          E
+          cat > app/src/main/java/com/lanzador/beta/App.java <<'E'
+          package com.lanzador.beta;
+          import android.app.Application;
+          import android.content.Context;
+          import android.content.pm.ApplicationInfo;
+          import android.os.Build;
+          import android.util.Log;
+          import java.lang.reflect.Method;
+          import java.util.*;
+
+          public class App extends Application {
+              static String estado = "";
+              @Override protected void attachBaseContext(Context c) {
+                  super.attachBaseContext(c);
+                  Thread.UncaughtExceptionHandler antes = Thread.getDefaultUncaughtExceptionHandler();
+                  Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+                      getSharedPreferences("cs", 0).edit().putString("error", Log.getStackTraceString(e)).commit();
+                      antes.uncaughtException(t, e);
+                  });
+                  try {
+                      ApplicationInfo a = c.getPackageManager().getApplicationInfo("com.classicube.android.client", 0);
+                      ClassLoader cl = App.class.getClassLoader();
+                      Class<?> base = Class.forName("dalvik.system.BaseDexClassLoader");
+                      Method dex = base.getDeclaredMethod("addDexPath", String.class);
+                      dex.setAccessible(true);
+                      List<String> apks = new ArrayList<>();
+                      apks.add(a.sourceDir);
+                      if (a.splitSourceDirs != null) Collections.addAll(apks, a.splitSourceDirs);
+                      List<String> libs = new ArrayList<>();
+                      libs.add(a.nativeLibraryDir);
+                      for (String apk : apks) {
+                          dex.invoke(cl, apk);
+                          libs.add(apk + "!/lib/" + Build.SUPPORTED_ABIS[0]);
+                      }
+                      Method nat = base.getDeclaredMethod("addNativePath", Collection.class);
+                      nat.setAccessible(true);
+                      nat.invoke(cl, libs);
+                      estado = "Listo para jugar";
+                  } catch (Throwable e) {
+                      estado = "No se pudo preparar: " + e;
+                  }
+              }
+          }
+          E
+          cat > app/src/main/java/com/lanzador/beta/MainActivity.java <<'E'
+          package com.lanzador.beta;
+          import android.app.Activity;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.widget.*;
+
+          public class MainActivity extends Activity {
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  LinearLayout caja = new LinearLayout(this);
+                  caja.setOrientation(LinearLayout.VERTICAL);
+                  caja.setPadding(40, 100, 40, 40);
+                  Button jugar = new Button(this);
+                  jugar.setText("Jugar");
+                  Button copiar = new Button(this);
+                  copiar.setText("Copiar resultado");
+                  TextView texto = new TextView(this);
+                  String error = getSharedPreferences("cs", 0).getString("error", "");
+                  texto.setText(App.estado + "\n" + error);
+                  texto.setTextIsSelectable(true);
+                  caja.addView(jugar);
+                  caja.addView(copiar);
+                  caja.addView(texto);
+                  ScrollView s = new ScrollView(this);
+                  s.addView(caja);
+                  setContentView(s);
+                  jugar.setOnClickListener(v -> {
+                      getSharedPreferences("cs", 0).edit().remove("error").commit();
+                      try {
+                          startActivity(new Intent().setClassName(this, "com.classicube.MainActivity"));
+                      } catch (Throwable e) {
+                          texto.setText(e.toString());
+                      }
+                  });
+                  copiar.setOnClickListener(v -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                      .setPrimaryClip(ClipData.newPlainText("log", texto.getText())));
+              }
+          }
+          E
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

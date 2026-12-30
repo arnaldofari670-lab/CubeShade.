@@ -11,44 +11,69 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > toon1.py <<'PY'
+          cat > v1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'lados.py'
+          marca = 'python3 ' + 'toon2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.5')
+              raise SystemExit('No encuentro la 1.6')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('toon1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 toon1.py
-          bash -e toon1.sh
-          cat > toon2.py <<'PY'
-          p = 'app/src/main/cpp/cs.c'
-          s = open(p).read()
-          a = s.index('"mediump float w=cs_s(')
-          b = s.index('gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.55')
-          nuevo = r'''"mediump float w=cs_s((cs_p.x+cs_p.z*0.5)*0.09+cs_t*0.09375);"
-          "mediump float h=cs_s(cs_p.x*0.21+0.22*w+cs_t*0.140625)"
-          "+cs_s(cs_p.z*0.19-0.22*w-cs_t*0.109375);"
-          "mediump float cerca=clamp(1.6-0.03/gl_FragCoord.w,0.0,1.0);"
-          "mediump float l=(1.0-smoothstep(0.10,0.22,abs(h)))*cerca;"
-          "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.18,0.52,0.95),0.4*k);"
-          "gl_FragColor.rgb+=vec3(0.07)*step(0.9,h)*k*cerca;"
-          "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.92,0.98,1.0),l*0.6*k);"
-          "'''
-          open(p, 'w').write(s[:a] + nuevo + s[b:])
+          python3 v1.py
+          bash -e v1.sh
+          cat > v2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.5', 'de shaders · 1.6')
-          cambiar('app/build.gradle', 'versionCode 15', 'versionCode 16')
-          cambiar('app/build.gradle', "'1.5'", "'1.6'")
+          c = 'app/src/main/cpp/cs.c'
+          cambiar(c, 'agua[1500]', 'agua[3000]')
+          cambiar(c, '(modo >> 7) / 100.0f', '((modo >> 7) & 127) / 100.0f')
+          cambiar(c, 'modo >> 7);', '(modo >> 7) & 127, hc);')
+          cambiar(c, 'CABEZA "%s cs_p=in_pos;', 'CABEZA "%s%s cs_p=in_pos;')
+          cambiar(c, 'src, fuerza, sombra, luz,', 'hd, src, fuerza, sombra, luz,')
+          cambiar(c, r'float(%d);}\n}"', r'float(%d);}%s\n}"')
+          hojas = r'''int hojas = (modo & 16384) && strstr(src, "in_uv");
+          const char* hd = hojas ? "uniform CSP float cs_t;\n" : "";
+          const char* hc = hojas ?
+              "if(abs(mvp[0][3])+abs(mvp[1][3])+abs(mvp[2][3])>0.5&&in_uv.y>=0.0859365&&in_uv.y<0.0898427){"
+              "gl_Position+=mvp*vec4(sin(cs_t*1.5707963+in_pos.z*1.3+in_pos.y)*0.045,0.0,"
+              "sin(cs_t*2.1598449+in_pos.x*1.1)*0.045,0.0);}" : "";
+          '''
+          a = 'int sombra = (modo & 32) && strstr(src, "in_uv");'
+          cambiar(c, a, a + '\n' + hojas)
+          lava = r'''if (agua[0]) strncat(agua,
+              "if(gl_FragColor.a>0.98&&gl_FragColor.r>0.6&&gl_FragColor.g<gl_FragColor.r*0.65"
+              "&&gl_FragColor.g>gl_FragColor.r*0.2&&gl_FragColor.b<gl_FragColor.g*0.5){"
+              "mediump float q=abs(cs_s((cs_p.x+cs_p.z)*0.13+cs_t*0.125));"
+              "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.0,0.78,0.22),0.5+0.3*q)/max(cs_mul,vec3(0.2));}",
+              sizeof agua - strlen(agua) - 1);
+          '''
+          s = open(c).read()
+          i = s.rindex('snprintf(out', 0, s.index('CABEZA "%s%s{%s'))
+          open(c, 'w').write(s[:i] + lava + s[i:])
+          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
+          cambiar(j, '"Agua con espuma"', '"Agua animada y lava brillante"')
+          a = 'barra(paginas[1], "INTENSIDAD"'
+          cambiar(j, a, '''Switch hoja = new Switch(this);
+              hoja.setText("Hojas animadas");
+              hoja.setTextColor(TEXTO);
+              hoja.setMinHeight(dp(48));
+              hoja.setChecked(p.getInt("hojas", 0) == 1);
+              hoja.setOnCheckedChangeListener((v, si) -> p.edit().putInt("hojas", si ? 1 : 0).commit());
+              panel(paginas[1], "VIENTO").addView(hoja);
+              ''' + a)
+          cambiar(j, 'de shaders · 1.6', 'de shaders · 1.7')
+          a = '128 * p.getInt("bloom", 40)'
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', a, a + ' + 16384 * p.getInt("hojas", 0)')
+          cambiar('app/build.gradle', 'versionCode 16', 'versionCode 17')
+          cambiar('app/build.gradle', "'1.6'", "'1.7'")
           PY
-          python3 toon2.py
+          python3 v2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

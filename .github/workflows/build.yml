@@ -11,248 +11,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > base.py <<'PY'
-          import subprocess as sp, textwrap
+          cat > paso.py <<'PY'
+          import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = "'static GLuint " + "pb, tc'"
+          marca = 'python3 ' + 'ui.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
-              if marca in y and 'base.py' not in y: break
+              if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.2')
-          s = y.split('      - run: |\n',1)[1].split('      - run: gradle',1)[0]
-          open('base.sh','w').write(textwrap.dedent(s))
+              raise SystemExit('No encuentro la 1.3')
+          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
+          open('paso.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 base.py
-          bash -e base.sh
-      - run: |
-          cat > ui.py <<'PY'
-          p = 'app/src/main/java/com/lanzador/beta/App.java'
-          s = open(p).read()
-          nuevo = '''@Override public void onCreate() {
-              super.onCreate();
-              if (!getProcessName().endsWith(":juego")) return;
-              final int giro = getSharedPreferences("cs", 0).getInt("giro", 6);
-              registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
-                  public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { a.setRequestedOrientation(giro); }
-                  public void onActivityResumed(android.app.Activity a) { a.setRequestedOrientation(giro); }
-                  public void onActivityStarted(android.app.Activity a) {}
-                  public void onActivityPaused(android.app.Activity a) {}
-                  public void onActivityStopped(android.app.Activity a) {}
-                  public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) {}
-                  public void onActivityDestroyed(android.app.Activity a) {}
-              });
-          }
-          '''
-          marca = '@Override protected void attachBaseContext'
-          assert marca in s
-          open(p, 'w').write(s.replace(marca, nuevo + marca))
-          p = 'app/build.gradle'
-          s = open(p).read().replace('versionCode 12', 'versionCode 13').replace("'1.2'", "'1.3'")
-          open(p, 'w').write(s)
+          python3 paso.py
+          bash -e paso.sh
+          cat > giro.py <<'PY'
+          def cambiar(p, a, b):
+              s = open(p).read()
+              assert a in s, a
+              open(p, 'w').write(s.replace(a, b))
+          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
+          cambiar(j, 'p = getSharedPreferences("cs", 0);', 'p = getSharedPreferences("cs", 0);\n        setRequestedOrientation(p.getInt("giro", 6));')
+          cambiar(j, 'p.edit().putInt(clave, v).commit(); pintar.run();', 'p.edit().putInt(clave, v).commit(); pintar.run(); if (clave.equals("giro")) setRequestedOrientation(v);')
+          cambiar(j, 'PANTALLA DEL JUEGO (HORIZONTAL)', 'PANTALLA (LANZADOR Y JUEGO)')
+          cambiar(j, 'de shaders · 1.3', 'de shaders · 1.4')
+          cambiar('app/src/main/AndroidManifest.xml', 'android:name=".MainActivity"', 'android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"')
+          cambiar('app/build.gradle', 'versionCode 13', 'versionCode 14')
+          cambiar('app/build.gradle', "'1.3'", "'1.4'")
           PY
-          python3 ui.py
-          cat > app/src/main/java/com/lanzador/beta/MainActivity.java <<'E'
-          package com.lanzador.beta;
-          import android.app.*;
-          import android.content.*;
-          import android.graphics.Typeface;
-          import android.graphics.drawable.GradientDrawable;
-          import android.os.Bundle;
-          import android.view.*;
-          import android.widget.*;
-          import java.io.*;
-          import java.nio.file.Files;
-
-          public class MainActivity extends Activity {
-              static final int FONDO = 0xFF0E1116, PANEL = 0xFF181D25, BORDE = 0xFF2A313C,
-                  VERDE = 0xFF2EA35A, TEXTO = 0xFFF2F4F7, GRIS = 0xFF8B95A5;
-              SharedPreferences p;
-              TextView estado;
-              String version;
-
-              int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-
-              GradientDrawable caja(int color, int borde) {
-                  GradientDrawable d = new GradientDrawable();
-                  d.setColor(color);
-                  d.setCornerRadius(dp(10));
-                  d.setStroke(dp(1), borde);
-                  return d;
-              }
-
-              TextView letra(LinearLayout en, String s, int tam, int color) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(tam);
-                  t.setTextColor(color);
-                  en.addView(t);
-                  return t;
-              }
-
-              LinearLayout columna() {
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(LinearLayout.VERTICAL);
-                  return l;
-              }
-
-              LinearLayout panel(LinearLayout en, String titulo) {
-                  LinearLayout l = columna();
-                  l.setPadding(dp(16), dp(14), dp(16), dp(14));
-                  l.setBackground(caja(PANEL, BORDE));
-                  LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-1, -2);
-                  m.setMargins(0, 0, 0, dp(12));
-                  en.addView(l, m);
-                  TextView t = letra(l, titulo, 12, GRIS);
-                  t.setTypeface(Typeface.DEFAULT_BOLD);
-                  t.setPadding(0, 0, 0, dp(8));
-                  return l;
-              }
-
-              void elegir(LinearLayout en, String clave, int def, String[] nombres, int[] valores) {
-                  TextView[] b = new TextView[nombres.length];
-                  Runnable pintar = () -> {
-                      for (int i = 0; i < b.length; i++) {
-                          boolean si = p.getInt(clave, def) == valores[i];
-                          b[i].setBackground(caja(si ? 0xFF1E3A2A : FONDO, si ? VERDE : BORDE));
-                      }
-                  };
-                  for (int i = 0; i < nombres.length; i++) {
-                      final int v = valores[i];
-                      b[i] = letra(en, nombres[i], 15, TEXTO);
-                      b[i].setPadding(dp(14), dp(14), dp(14), dp(14));
-                      LinearLayout.LayoutParams m = (LinearLayout.LayoutParams) b[i].getLayoutParams();
-                      m.width = -1;
-                      m.setMargins(0, 0, 0, dp(6));
-                      b[i].setOnClickListener(x -> { p.edit().putInt(clave, v).commit(); pintar.run(); });
-                  }
-                  pintar.run();
-              }
-
-              void barra(LinearLayout en, String titulo, String clave, int def) {
-                  LinearLayout l = panel(en, titulo);
-                  TextView valor = letra(l, p.getInt(clave, def) + " %", 20, TEXTO);
-                  SeekBar b = new SeekBar(this);
-                  b.setMax(100);
-                  b.setProgress(p.getInt(clave, def));
-                  b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                      public void onProgressChanged(SeekBar s, int v, boolean u) {
-                          valor.setText(v + " %");
-                          p.edit().putInt(clave, v).commit();
-                      }
-                      public void onStartTrackingTouch(SeekBar s) {}
-                      public void onStopTrackingTouch(SeekBar s) {}
-                  });
-                  l.addView(b, new LinearLayout.LayoutParams(-1, dp(40)));
-              }
-
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  p = getSharedPreferences("cs", 0);
-                  try {
-                      version = getPackageManager().getPackageInfo("com.classicube.android.client", 0).versionName;
-                  } catch (Exception e) { version = null; }
-
-                  LinearLayout raiz = columna();
-                  raiz.setBackgroundColor(FONDO);
-                  raiz.setFitsSystemWindows(true);
-
-                  LinearLayout arriba = columna();
-                  arriba.setPadding(dp(18), dp(18), dp(18), dp(8));
-                  letra(arriba, "CubeShade", 26, TEXTO).setTypeface(Typeface.DEFAULT_BOLD);
-                  letra(arriba, "Lanzador de shaders · 1.3", 12, GRIS);
-                  raiz.addView(arriba);
-
-                  LinearLayout pestanas = new LinearLayout(this);
-                  pestanas.setPadding(dp(18), 0, dp(18), 0);
-                  raiz.addView(pestanas);
-
-                  FrameLayout centro = new FrameLayout(this);
-                  raiz.addView(centro, new LinearLayout.LayoutParams(-1, 0, 1));
-
-                  String[] nombres = {"Inicio", "Shaders", "Ajustes"};
-                  LinearLayout[] paginas = new LinearLayout[3];
-                  ScrollView[] vistas = new ScrollView[3];
-                  TextView[] tabs = new TextView[3];
-                  for (int i = 0; i < 3; i++) {
-                      final int n = i;
-                      paginas[i] = columna();
-                      paginas[i].setPadding(dp(18), dp(14), dp(18), dp(8));
-                      vistas[i] = new ScrollView(this);
-                      vistas[i].addView(paginas[i]);
-                      centro.addView(vistas[i]);
-                      tabs[i] = letra(pestanas, nombres[i], 15, GRIS);
-                      tabs[i].setGravity(Gravity.CENTER);
-                      tabs[i].setPadding(0, dp(12), 0, dp(12));
-                      tabs[i].setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-                      tabs[i].setOnClickListener(v -> {
-                          for (int j = 0; j < 3; j++) {
-                              vistas[j].setVisibility(j == n ? View.VISIBLE : View.GONE);
-                              tabs[j].setTextColor(j == n ? TEXTO : GRIS);
-                              tabs[j].setBackground(j == n ? caja(PANEL, VERDE) : null);
-                          }
-                      });
-                  }
-
-                  LinearLayout juego = panel(paginas[0], "JUEGO");
-                  letra(juego, "ClassiCube", 22, TEXTO);
-                  letra(juego, version == null ? "No instalado" : "Versión " + version + " · Instalado", 13,
-                      version == null ? 0xFFE5534B : VERDE);
-                  estado = letra(panel(paginas[0], "ESTADO DE SHADERS"), "", 14, TEXTO);
-
-                  elegir(panel(paginas[1], "PERFIL"), "modo", 1,
-                      new String[]{"Sin shader", "Atardecer", "Noche", "Día", "Hiperrealista"}, new int[]{0, 1, 2, 3, 4});
-                  LinearLayout efectos = panel(paginas[1], "EFECTOS");
-                  String[] e = {"Agua con espuma", "Sombras", "Niebla"};
-                  for (int i = 0; i < 3; i++) {
-                      final int bit = 1 << i;
-                      Switch s = new Switch(this);
-                      s.setText(e[i]);
-                      s.setTextColor(TEXTO);
-                      s.setMinHeight(dp(48));
-                      s.setChecked((p.getInt("extras", 7) & bit) != 0);
-                      s.setOnCheckedChangeListener((v, si) -> {
-                          int x = p.getInt("extras", 7);
-                          p.edit().putInt("extras", si ? x | bit : x & ~bit).commit();
-                      });
-                      efectos.addView(s);
-                  }
-                  barra(paginas[1], "INTENSIDAD", "fuerza", 70);
-                  barra(paginas[1], "BLOOM", "bloom", 40);
-
-                  elegir(panel(paginas[2], "PANTALLA DEL JUEGO (HORIZONTAL)"), "giro", 6,
-                      new String[]{"Automático", "Cámara a la izquierda", "Cámara a la derecha"}, new int[]{6, 0, 8});
-
-                  Button jugar = new Button(this);
-                  jugar.setText("JUGAR");
-                  jugar.setTextSize(18);
-                  jugar.setTextColor(TEXTO);
-                  jugar.setTypeface(Typeface.DEFAULT_BOLD);
-                  jugar.setBackground(caja(version == null ? BORDE : VERDE, version == null ? BORDE : VERDE));
-                  jugar.setEnabled(version != null);
-                  LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-1, dp(58));
-                  m.setMargins(dp(18), dp(8), dp(18), dp(16));
-                  raiz.addView(jugar, m);
-                  jugar.setOnClickListener(v -> {
-                      new File(getFilesDir(), "shaders.txt").delete();
-                      for (ActivityManager.RunningAppProcessInfo i : getSystemService(ActivityManager.class).getRunningAppProcesses())
-                          if (i.processName.endsWith(":juego")) android.os.Process.killProcess(i.pid);
-                      startActivity(new Intent().setClassName(this, "com.classicube.MainActivity"));
-                  });
-                  setContentView(raiz);
-                  tabs[0].performClick();
-              }
-
-              @Override protected void onResume() {
-                  super.onResume();
-                  String info = p.getString("info", "Todavía no has jugado");
-                  try {
-                      info += "\n" + new String(Files.readAllBytes(new File(getFilesDir(), "shaders.txt").toPath()));
-                  } catch (IOException e) {}
-                  estado.setText(info);
-              }
-          }
-          E
+          python3 giro.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

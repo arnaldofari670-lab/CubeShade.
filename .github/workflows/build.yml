@@ -4,364 +4,151 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          J=app/src/main/java/com/lanzador/beta
-          mkdir -p $J app/src/main/cpp app/src/main/res/drawable
-          cat > settings.gradle <<'E'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-          rootProject.name = 'CubeShade'
-          include ':app'
-          E
-          cat > app/build.gradle <<'E'
-          plugins { id 'com.android.application' version '8.5.2' }
-          android {
-              namespace 'com.lanzador.beta'
-              compileSdk 34
-              defaultConfig {
-                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 11; versionName '1.1'
-                  ndk { abiFilters 'arm64-v8a' }
-              }
-              externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
-          }
-          E
-          cat > app/src/main/cpp/CMakeLists.txt <<'E'
-          cmake_minimum_required(VERSION 3.22.1)
-          project(cs C)
-          add_library(cs SHARED cs.c)
-          target_link_libraries(cs GLESv2 m)
-          E
-          cat > app/src/main/cpp/cs.c <<'E'
-          #include <jni.h>
-          #include <link.h>
-          #include <elf.h>
-          #include <sys/mman.h>
-          #include <unistd.h>
-          #include <stdio.h>
-          #include <string.h>
-          #include <time.h>
-          #include <math.h>
-          #include <GLES2/gl2.h>
-          static int modo, fuerza, cambiados, puesto;
-          static char ruta[512];
-          static GLint reloj = -1;
-          #define CABEZA "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define CSP highp\n#else\n#define CSP mediump\n#endif\nvarying CSP vec3 cs_p;\nvarying mediump vec3 cs_mul;\nvarying mediump float cs_niebla;\nvarying mediump float cs_bloom;\n"
-          #define ONDA "uniform CSP float cs_t;\nmediump float cs_s(CSP float x){mediump float f=fract(x)-0.5;return f*(8.0-16.0*abs(f));}\n"
+          cat > parche.py <<'PY'
+          import subprocess as sp, textwrap
+          ruta = '.github/workflows/build.yml'
+          for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
+              y = sp.check_output(['git','show',h+':'+ruta], text=True)
+              if "versionName '1.1'" in y and 'gen.sh' not in y: break
+          else:
+              raise SystemExit('No encuentro la 1.1')
+          s = textwrap.dedent(y.split('      - run: |\n',1)[1].split('      - run: gradle',1)[0])
+          def r(a, b):
+              global s
+              assert a in s, a
+              s = s.replace(a, b)
 
-          static void mi_uso(GLuint p) {
-              glUseProgram(p);
-              reloj = p ? glGetUniformLocation(p, "cs_t") : -1;
+          bloom = r'''
+          static int hubo3d;
+          static GLuint actual, pb, tc, tx[2], fb[2];
+          static char persp[64];
+          static void mi_matriz(GLint l, GLsizei n, GLboolean tr, const GLfloat* m) {
+              persp[actual & 63] = fabsf(m[3]) + fabsf(m[7]) + fabsf(m[11]) > 0.5f;
+              glUniformMatrix4fv(l, n, tr, m);
           }
-
-          static void mi_dibujo(GLenum m, GLsizei c, GLenum tipo, const void* i) {
-              if (reloj >= 0) {
-                  struct timespec t;
-                  clock_gettime(CLOCK_MONOTONIC, &t);
-                  glUniform1f(reloj, (float)fmod(t.tv_sec + t.tv_nsec / 1e9, 64.0));
-              }
-              glDrawElements(m, c, tipo, i);
+          static void textura(GLuint t) {
+              glBindTexture(GL_TEXTURE_2D, t);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
           }
-
-          static void mi_fuente(GLuint s, GLsizei n, const GLchar* const* str, const GLint* len) {
-              GLint tipo = 0;
-              glGetShaderiv(s, GL_SHADER_TYPE, &tipo);
-              static char src[8192], out[14000], agua[1500];
-              size_t total = 0;
-              for (int i = 0; i < n; i++) {
-                  size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
-                  if (total + l >= sizeof src) { glShaderSource(s, n, str, len); return; }
-                  memcpy(src + total, str[i], l);
-                  total += l;
-              }
-              src[total] = 0;
-              char* fin = strrchr(src, '}');
-              int estilo = modo & 15;
-              if (!estilo || !fin || !strstr(src, "main")) { glShaderSource(s, n, str, len); return; }
-              *fin = 0;
-              const char* luz = estilo == 1 ? "vec3(1.15,0.95,0.78)" : estilo == 2 ? "vec3(0.5,0.6,0.9)" : "vec3(1.05,1.05,1.02)";
-              if (tipo == GL_VERTEX_SHADER) {
-                  if (!strstr(src, "in_pos") || !strstr(src, "mvp")) { glShaderSource(s, n, str, len); return; }
-                  int sombra = (modo & 32) && strstr(src, "in_uv");
-                  snprintf(out, sizeof out,
-                      CABEZA "%s cs_p=in_pos;cs_mul=vec3(1.0);cs_niebla=0.0;cs_bloom=0.0;"
-                      "if(abs(mvp[0][3])+abs(mvp[1][3])+abs(mvp[2][3])>0.5){float k=float(%d)/100.0;"
-                      "float sol=smoothstep(0.45,0.95,dot(in_col.rgb,vec3(0.3,0.59,0.11)));"
-                      "cs_mul=mix(vec3(1.0),mix(vec3(0.62,0.68,0.86),vec3(1.14,1.08,0.96),sol),k*float(%d))*mix(vec3(1.0),%s,k);"
-                      "cs_niebla=clamp((gl_Position.w-40.0)/90.0,0.0,0.5)*k*float(%d);"
-                      "cs_bloom=float(%d)/100.0;}\n}",
-                      src, fuerza, sombra, luz, (modo & 64) != 0, modo >> 7);
-              } else {
-                  agua[0] = 0;
-                  if ((modo & 16) && strstr(src, "out_uv"))
-                      snprintf(agua, sizeof agua,
-                          "if(gl_FragColor.a<0.98&&gl_FragColor.b>gl_FragColor.r*1.3&&gl_FragColor.b>gl_FragColor.g*1.08){"
-                          "mediump float k=float(%d)/100.0;"
-                          "mediump float w=cs_s(cs_p.z*0.11+cs_t*0.125);"
-                          "mediump float h=cs_s(cs_p.x*0.14+0.25*w+cs_t*0.21875)"
-                          "+cs_s(cs_p.z*0.17-0.25*w-cs_t*0.1875);"
-                          "mediump float e=max(0.0,1.0-abs(h)*2.0);"
-                          "gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0+0.09*h*k),vec3(0.85,0.93,1.0),e*e*0.4*k);}", fuerza);
-                  snprintf(out, sizeof out,
-                      CABEZA "%s%s{%smediump vec3 c=gl_FragColor.rgb*cs_mul;"
-                      "c+=c*max(dot(c,vec3(0.3,0.59,0.11))-0.4,0.0)*cs_bloom*2.0;"
-                      "gl_FragColor.rgb=mix(c,vec3(0.72,0.8,0.95)*%s,cs_niebla);}\n}",
-                      agua[0] ? ONDA : "", src, agua, luz);
-              }
-              const GLchar* q = out;
-              glShaderSource(s, 1, &q, NULL);
-              if (tipo == GL_FRAGMENT_SHADER) {
-                  FILE* f = fopen(ruta, "w");
-                  if (f) { fprintf(f, "Shaders modificados: %d", ++cambiados); fclose(f); }
-              }
+          static void pase(GLuint destino, GLuint origen, int w, int h, int m, float dx, float dy) {
+              glBindFramebuffer(GL_FRAMEBUFFER, destino);
+              glViewport(0, 0, w, h);
+              glBindTexture(GL_TEXTURE_2D, origen);
+              glUniform1i(glGetUniformLocation(pb, "m"), m);
+              glUniform2f(glGetUniformLocation(pb, "d"), dx, dy);
+              glDrawArrays(GL_TRIANGLES, 0, 3);
           }
-
-          static int buscar(struct dl_phdr_info* info, size_t sz, void* d) {
-              if (!info->dlpi_name || !strstr(info->dlpi_name, "libclassicube.so")) return 0;
-              ElfW(Addr) base = info->dlpi_addr;
-              const ElfW(Dyn)* dyn = NULL;
-              for (int i = 0; i < info->dlpi_phnum; i++)
-                  if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) dyn = (void*)(base + info->dlpi_phdr[i].p_vaddr);
-              if (!dyn) return 0;
-              const ElfW(Sym)* sym = NULL;
-              const char* txt = NULL;
-              ElfW(Rela)* t[2] = {0};
-              size_t tam[2] = {0};
-              for (; dyn->d_tag != DT_NULL; dyn++) {
-                  if (dyn->d_tag == DT_SYMTAB) sym = (void*)(base + dyn->d_un.d_ptr);
-                  if (dyn->d_tag == DT_STRTAB) txt = (void*)(base + dyn->d_un.d_ptr);
-                  if (dyn->d_tag == DT_JMPREL) t[0] = (void*)(base + dyn->d_un.d_ptr);
-                  if (dyn->d_tag == DT_PLTRELSZ) tam[0] = dyn->d_un.d_val;
-                  if (dyn->d_tag == DT_RELA) t[1] = (void*)(base + dyn->d_un.d_ptr);
-                  if (dyn->d_tag == DT_RELASZ) tam[1] = dyn->d_un.d_val;
+          static void hacer_bloom(void) {
+              float k = (modo >> 7) / 100.0f;
+              if (k <= 0 || !(modo & 15)) return;
+              GLint v[4], prog, buf, tex, unidad, marco, src, dst, on, tam, paso, tipo, norm, abuf;
+              void* ptr;
+              glGetIntegerv(GL_VIEWPORT, v);
+              glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+              glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buf);
+              glGetIntegerv(GL_ACTIVE_TEXTURE, &unidad);
+              glActiveTexture(GL_TEXTURE0);
+              glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
+              glGetIntegerv(GL_FRAMEBUFFER_BINDING, &marco);
+              glGetIntegerv(GL_BLEND_SRC_RGB, &src);
+              glGetIntegerv(GL_BLEND_DST_RGB, &dst);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &on);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_SIZE, &tam);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &paso);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_TYPE, &tipo);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &norm);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &abuf);
+              glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr);
+              GLboolean mezcla = glIsEnabled(GL_BLEND), prof = glIsEnabled(GL_DEPTH_TEST), cara = glIsEnabled(GL_CULL_FACE);
+              int w = v[2] / 4, h = v[3] / 4;
+              static int aw;
+              if (!pb) {
+                  const char* vs = "attribute vec2 p;varying vec2 v;void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}";
+                  const char* fs = "precision mediump float;uniform sampler2D t;uniform vec2 d;uniform int m;uniform float k;varying vec2 v;"
+                      "void main(){vec3 c=texture2D(t,v).rgb;"
+                      "if(m==0)c*=smoothstep(0.62,0.95,dot(c,vec3(0.3,0.59,0.11)));"
+                      "else if(m==1)c=c*0.29+(texture2D(t,v+d).rgb+texture2D(t,v-d).rgb)*0.23"
+                      "+(texture2D(t,v+d*2.3).rgb+texture2D(t,v-d*2.3).rgb)*0.125;"
+                      "else c*=k;gl_FragColor=vec4(c,1.0);}";
+                  GLuint a = glCreateShader(GL_VERTEX_SHADER), b = glCreateShader(GL_FRAGMENT_SHADER);
+                  glShaderSource(a, 1, &vs, 0); glCompileShader(a);
+                  glShaderSource(b, 1, &fs, 0); glCompileShader(b);
+                  pb = glCreateProgram();
+                  glAttachShader(pb, a); glAttachShader(pb, b);
+                  glBindAttribLocation(pb, 0, "p");
+                  glLinkProgram(pb);
+                  glGenTextures(1, &tc); glGenTextures(2, tx); glGenFramebuffers(2, fb);
+                  aw = 0;
               }
-              long pag = sysconf(_SC_PAGESIZE);
-              for (int k = 0; k < 2; k++)
-                  for (size_t i = 0; t[k] && i < tam[k] / sizeof(ElfW(Rela)); i++) {
-                      size_t n = ELF64_R_SYM(t[k][i].r_info);
-                      if (!n) continue;
-                      const char* nom = txt + sym[n].st_name;
-                      void* f = NULL;
-                      if (!strcmp(nom, "glShaderSource")) f = (void*)mi_fuente;
-                      else if (!strcmp(nom, "glUseProgram")) f = (void*)mi_uso;
-                      else if (!strcmp(nom, "glDrawElements")) f = (void*)mi_dibujo;
-                      if (!f) continue;
-                      void** hueco = (void**)(base + t[k][i].r_offset);
-                      if (mprotect((void*)((uintptr_t)hueco & ~(pag - 1)), pag, PROT_READ | PROT_WRITE)) continue;
-                      *hueco = f;
-                      puesto = 1;
+              if (aw != v[2]) {
+                  aw = v[2];
+                  textura(tc);
+                  for (int i = 0; i < 2; i++) {
+                      textura(tx[i]);
+                      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, 0);
+                      glBindFramebuffer(GL_FRAMEBUFFER, fb[i]);
+                      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tx[i], 0);
                   }
-              return 1;
+                  glBindFramebuffer(GL_FRAMEBUFFER, marco);
+              }
+              glBindTexture(GL_TEXTURE_2D, tc);
+              glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[0], v[1], v[2], v[3], 0);
+              static const float tri[] = {-1, -1, 3, -1, -1, 3};
+              glUseProgram(pb);
+              glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+              glBindBuffer(GL_ARRAY_BUFFER, 0);
+              glEnableVertexAttribArray(0);
+              glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, tri);
+              glUniform1f(glGetUniformLocation(pb, "k"), k);
+              pase(fb[0], tc, w, h, 0, 0, 0);
+              for (int i = 1; i <= 2; i++) {
+                  pase(fb[1], tx[0], w, h, 1, (float)i / w, 0);
+                  pase(fb[0], tx[1], w, h, 1, 0, (float)i / h);
+              }
+              glEnable(GL_BLEND);
+              glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_COLOR);
+              glBindFramebuffer(GL_FRAMEBUFFER, marco);
+              pase(marco, tx[0], v[2], v[3], 2, 0, 0);
+              glViewport(v[0], v[1], v[2], v[3]);
+              glBlendFunc(src, dst);
+              if (!mezcla) glDisable(GL_BLEND);
+              if (prof) glEnable(GL_DEPTH_TEST);
+              if (cara) glEnable(GL_CULL_FACE);
+              glBindBuffer(GL_ARRAY_BUFFER, abuf);
+              glVertexAttribPointer(0, tam, tipo, norm, paso, ptr);
+              if (!on) glDisableVertexAttribArray(0);
+              glBindBuffer(GL_ARRAY_BUFFER, buf);
+              glBindTexture(GL_TEXTURE_2D, tex);
+              glActiveTexture(unidad);
+              glUseProgram(prog);
           }
-
-          JNIEXPORT jboolean JNICALL Java_com_lanzador_beta_App_instalar(JNIEnv* e, jclass c, jint m, jint f, jstring r) {
-              modo = m;
-              fuerza = f;
-              const char* s = (*e)->GetStringUTFChars(e, r, 0);
-              snprintf(ruta, sizeof ruta, "%s", s);
-              (*e)->ReleaseStringUTFChars(e, r, s);
-              dl_iterate_phdr(buscar, NULL);
-              return puesto;
-          }
-          E
-          cat > $J/App.java <<'E'
-          package com.lanzador.beta;
-          import android.app.Application;
-          import android.content.*;
-          import android.content.pm.ApplicationInfo;
-          import java.io.*;
-          import java.lang.reflect.Method;
-          import java.util.*;
-
-          public class App extends Application {
-              static native boolean instalar(int modo, int fuerza, String ruta);
-              @Override protected void attachBaseContext(Context c) {
-                  super.attachBaseContext(c);
-                  if (!getProcessName().endsWith(":juego")) return;
-                  SharedPreferences p = c.getSharedPreferences("cs", 0);
-                  try {
-                      ApplicationInfo a = c.getPackageManager().getApplicationInfo("com.classicube.android.client", 0);
-                      ClassLoader cl = App.class.getClassLoader();
-                      Class<?> base = Class.forName("dalvik.system.BaseDexClassLoader");
-                      Method dex = base.getDeclaredMethod("addDexPath", String.class);
-                      dex.setAccessible(true);
-                      List<String> apks = new ArrayList<>();
-                      apks.add(a.sourceDir);
-                      if (a.splitSourceDirs != null) Collections.addAll(apks, a.splitSourceDirs);
-                      List<String> libs = new ArrayList<>();
-                      libs.add(a.nativeLibraryDir);
-                      for (String apk : apks) { dex.invoke(cl, apk); libs.add(apk + "!/lib/arm64-v8a"); }
-                      Method nat = base.getDeclaredMethod("addNativePath", Collection.class);
-                      nat.setAccessible(true);
-                      nat.invoke(cl, libs);
-                      System.loadLibrary("classicube");
-                      System.loadLibrary("cs");
-                      int m = p.getInt("modo", 1) + 16 * p.getInt("extras", 7) + 128 * p.getInt("bloom", 40);
-                      boolean ok = instalar(m, p.getInt("fuerza", 70), new File(c.getFilesDir(), "shaders.txt").getPath());
-                      p.edit().putString("info", ok ? "Enganche puesto" : "No se pudo enganchar").commit();
-                  } catch (Throwable e) {
-                      p.edit().putString("info", e.toString()).commit();
-                  }
-              }
-          }
-          E
-          cat > $J/MainActivity.java <<'E'
-          package com.lanzador.beta;
-          import android.app.*;
-          import android.content.*;
-          import android.graphics.Color;
-          import android.graphics.drawable.GradientDrawable;
-          import android.os.Bundle;
-          import android.widget.*;
-          import java.io.*;
-          import java.nio.file.Files;
-
-          public class MainActivity extends Activity {
-              TextView texto;
-              LinearLayout pagina;
-
-              GradientDrawable fondo(int color) {
-                  GradientDrawable d = new GradientDrawable();
-                  d.setColor(color);
-                  d.setCornerRadius(36);
-                  return d;
-              }
-
-              LinearLayout tarjeta(String titulo) {
-                  LinearLayout t = new LinearLayout(this);
-                  t.setOrientation(LinearLayout.VERTICAL);
-                  t.setPadding(40, 30, 40, 30);
-                  t.setBackground(fondo(0xFF1C2541));
-                  TextView n = new TextView(this);
-                  n.setText(titulo);
-                  n.setTextSize(18);
-                  n.setTextColor(0xFFFFD166);
-                  t.addView(n);
-                  LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-1, -2);
-                  m.setMargins(0, 0, 0, 30);
-                  pagina.addView(t, m);
-                  return t;
-              }
-
-              SeekBar barra(String titulo, int inicial) {
-                  LinearLayout caja = tarjeta(titulo);
-                  TextView valor = new TextView(this);
-                  SeekBar b = new SeekBar(this);
-                  b.setMax(100);
-                  b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                      public void onProgressChanged(SeekBar s, int v, boolean u) { valor.setText(v + " %"); }
-                      public void onStartTrackingTouch(SeekBar s) {}
-                      public void onStopTrackingTouch(SeekBar s) {}
-                  });
-                  valor.setText(inicial + " %");
-                  b.setProgress(inicial);
-                  caja.addView(valor);
-                  caja.addView(b);
-                  return b;
-              }
-
-              @Override protected void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  SharedPreferences p = getSharedPreferences("cs", 0);
-                  pagina = new LinearLayout(this);
-                  pagina.setOrientation(LinearLayout.VERTICAL);
-                  pagina.setPadding(40, 60, 40, 40);
-                  TextView nombre = new TextView(this);
-                  nombre.setText("CubeShade 1.1");
-                  nombre.setTextSize(30);
-                  nombre.setPadding(0, 0, 0, 30);
-                  pagina.addView(nombre);
-
-                  LinearLayout estilo = tarjeta("Estilo");
-                  RadioGroup g = new RadioGroup(this);
-                  String[] n = {"Sin shader", "Atardecer", "Noche", "Dia"};
-                  for (int i = 0; i < n.length; i++) {
-                      RadioButton r = new RadioButton(this);
-                      r.setId(100 + i);
-                      r.setText(n[i]);
-                      r.setMinHeight(120);
-                      g.addView(r);
-                  }
-                  g.check(100 + p.getInt("modo", 1));
-                  estilo.addView(g);
-
-                  LinearLayout efectos = tarjeta("Efectos");
-                  String[] e = {"Agua con espuma", "Sombras", "Niebla"};
-                  Switch[] sw = new Switch[3];
-                  for (int i = 0; i < 3; i++) {
-                      sw[i] = new Switch(this);
-                      sw[i].setText(e[i]);
-                      sw[i].setMinHeight(120);
-                      sw[i].setChecked((p.getInt("extras", 7) & (1 << i)) != 0);
-                      efectos.addView(sw[i]);
-                  }
-
-                  SeekBar fuerza = barra("Intensidad", p.getInt("fuerza", 70));
-                  SeekBar bloom = barra("Bloom", p.getInt("bloom", 40));
-
-                  Button jugar = new Button(this);
-                  jugar.setText("JUGAR");
-                  jugar.setTextSize(22);
-                  jugar.setTextColor(Color.WHITE);
-                  jugar.setBackground(fondo(0xFF2A9D55));
-                  pagina.addView(jugar, new LinearLayout.LayoutParams(-1, 180));
-                  texto = new TextView(this);
-                  pagina.addView(texto);
-
-                  ScrollView s = new ScrollView(this);
-                  s.setBackgroundColor(0xFF0B132B);
-                  s.addView(pagina);
-                  setContentView(s);
-
-                  jugar.setOnClickListener(v -> {
-                      int extras = 0;
-                      for (int i = 0; i < 3; i++) if (sw[i].isChecked()) extras |= 1 << i;
-                      p.edit().putInt("modo", g.getCheckedRadioButtonId() - 100).putInt("extras", extras)
-                          .putInt("fuerza", fuerza.getProgress()).putInt("bloom", bloom.getProgress()).commit();
-                      new File(getFilesDir(), "shaders.txt").delete();
-                      for (ActivityManager.RunningAppProcessInfo i : getSystemService(ActivityManager.class).getRunningAppProcesses())
-                          if (i.processName.endsWith(":juego")) android.os.Process.killProcess(i.pid);
-                      startActivity(new Intent().setClassName(this, "com.classicube.MainActivity"));
-                  });
-              }
-              @Override protected void onResume() {
-                  super.onResume();
-                  String info = getSharedPreferences("cs", 0).getString("info", "");
-                  try {
-                      info += "\n" + new String(Files.readAllBytes(new File(getFilesDir(), "shaders.txt").toPath()));
-                  } catch (IOException e) {}
-                  texto.setText(info);
-              }
-          }
-          E
-          cat > app/src/main/res/drawable/icono.xml <<'E'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:fillColor="#14213D" android:pathData="M0,0h108v108h-108z"/>
-            <path android:fillColor="#FFD166" android:pathData="M54,24L80,39L54,54L28,39z"/>
-            <path android:fillColor="#3A86FF" android:pathData="M28,39L54,54V84L28,69z"/>
-            <path android:fillColor="#8338EC" android:pathData="M80,39L54,54V84L80,69z"/>
-          </vector>
-          E
-          cat > app/src/main/AndroidManifest.xml <<'E'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.INTERNET"/>
-            <queries><package android:name="com.classicube.android.client"/></queries>
-            <application android:name=".App" android:label="CubeShade" android:icon="@drawable/icono">
-              <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
-              </activity>
-              <activity android:name="com.classicube.MainActivity" android:process=":juego"
-                  android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
-                  android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"/>
-            </application>
-          </manifest>
-          E
+          '''
+          r('static void mi_dibujo', bloom + 'static void mi_dibujo')
+          r('glUseProgram(p);\n    reloj', 'glUseProgram(p);\n    actual = p;\n    reloj')
+          r('glDrawElements(m, c, tipo, i);', 'if (persp[actual & 63]) hubo3d = 1; else if (hubo3d) { hubo3d = 0; hacer_bloom(); }\n    glDrawElements(m, c, tipo, i);')
+          r('if (!f) continue;', 'if (!strcmp(nom, "glUniformMatrix4fv")) f = (void*)mi_matriz;\n            if (!f) continue;')
+          r('"c+=c*max(dot(c,vec3(0.3,0.59,0.11))-0.4,0.0)*cs_bloom*2.0;"', '"c=mix(c,clamp(c*(c*2.1+0.1)/(c*(c*1.9+0.6)+0.15),0.0,1.0),cs_bloom*HIPER);"')
+          r('"cs_bloom=float(%d)/100.0;}', '"cs_bloom=1.0+0.0*float(%d);}')
+          r('agua[0] ? ONDA : ""', 'estilo == 4 ? (agua[0] ? "#define HIPER 0.8\\n" ONDA : "#define HIPER 0.8\\n") : (agua[0] ? "#define HIPER 0.0\\n" ONDA : "#define HIPER 0.0\\n")')
+          r('e*e*0.4*k);}', 'e*e*0.4*k);gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.55,0.72,0.95),HIPER*clamp(1.0/gl_FragCoord.w/40.0,0.0,0.6));}')
+          r('"vec3(1.05,1.05,1.02)"', '(estilo == 4 ? "vec3(1.08,1.02,0.94)" : "vec3(1.05,1.05,1.02)")')
+          r('"Noche", "Dia"}', '"Noche", "Dia", "Hiperrealista"}')
+          r('CubeShade 1.1', 'CubeShade 1.2')
+          r("versionCode 11; versionName '1.1'", "versionCode 12; versionName '1.2'")
+          open('gen.sh','w').write(s)
+          PY
+          python3 parche.py
+          bash gen.sh
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

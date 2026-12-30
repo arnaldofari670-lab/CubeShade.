@@ -11,35 +11,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > paso.py <<'PY'
+          cat > fin.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'ui.py'
+          marca = 'python3 ' + 'giro.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.3')
+              raise SystemExit('No encuentro la 1.4')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('paso.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('fin.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 paso.py
-          bash -e paso.sh
-          cat > giro.py <<'PY'
+          python3 fin.py
+          bash -e fin.sh
+          cat > lados.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, 'p = getSharedPreferences("cs", 0);', 'p = getSharedPreferences("cs", 0);\n        setRequestedOrientation(p.getInt("giro", 6));')
-          cambiar(j, 'p.edit().putInt(clave, v).commit(); pintar.run();', 'p.edit().putInt(clave, v).commit(); pintar.run(); if (clave.equals("giro")) setRequestedOrientation(v);')
-          cambiar(j, 'PANTALLA DEL JUEGO (HORIZONTAL)', 'PANTALLA (LANZADOR Y JUEGO)')
-          cambiar(j, 'de shaders · 1.3', 'de shaders · 1.4')
-          cambiar('app/src/main/AndroidManifest.xml', 'android:name=".MainActivity"', 'android:name=".MainActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"')
-          cambiar('app/build.gradle', 'versionCode 13', 'versionCode 14')
-          cambiar('app/build.gradle', "'1.3'", "'1.4'")
+          cambiar(j, 'setRequestedOrientation(p.getInt("giro", 6));', 'girar(p.getInt("giro", 6));')
+          cambiar(j, 'if (clave.equals("giro")) setRequestedOrientation(v);', 'if (clave.equals("giro")) girar(v);')
+          cambiar(j, 'int dp(int v)', 'void girar(int g) { setRequestedOrientation(g == 6 ? 4 : g); }\n\n    int dp(int v)')
+          cambiar(j, 'de shaders · 1.4', 'de shaders · 1.5')
+          cambiar('app/build.gradle', 'versionCode 14', 'versionCode 15')
+          cambiar('app/build.gradle', "'1.4'", "'1.5'")
           PY
-          python3 giro.py
+          python3 lados.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

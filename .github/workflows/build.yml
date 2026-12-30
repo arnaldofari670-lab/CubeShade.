@@ -23,7 +23,7 @@ jobs:
               namespace 'com.lanzador.beta'
               compileSdk 34
               defaultConfig {
-                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 6; versionName '0.6'
+                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 7; versionName '0.7'
                   ndk { abiFilters 'arm64-v8a' }
               }
               externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
@@ -48,7 +48,7 @@ jobs:
           #include <GLES2/gl2.h>
           static int modo, fuerza, cambiados, puesto;
           static char ruta[512];
-          #define CABEZA "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define CSP highp\n#else\n#define CSP mediump\n#endif\nvarying CSP vec3 cs_p;\n"
+          #define CABEZA "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define CSP highp\n#else\n#define CSP mediump\n#endif\nvarying CSP vec3 cs_p;\nvarying CSP float cs_3d;\n"
 
           static void mi_uso(GLuint p) {
               glUseProgram(p);
@@ -73,31 +73,32 @@ jobs:
               }
               src[total] = 0;
               char* fin = strrchr(src, '}');
-              if (!modo || !fin) { glShaderSource(s, n, str, len); return; }
+              int estilo = modo & 15;
+              if (!estilo || !fin || !strstr(src, "main")) { glShaderSource(s, n, str, len); return; }
               *fin = 0;
-              const char* luz = modo == 1 ? "vec3(1.15,0.95,0.78)" : modo == 2 ? "vec3(0.5,0.6,0.9)" : "vec3(1.05,1.05,1.02)";
+              const char* luz = estilo == 1 ? "vec3(1.15,0.95,0.78)" : estilo == 2 ? "vec3(0.5,0.6,0.9)" : "vec3(1.05,1.05,1.02)";
+              int agua = (modo & 16) != 0, sombra = (modo & 32) != 0, niebla = (modo & 64) != 0;
               if (tipo == GL_VERTEX_SHADER) {
-                  if (!strstr(src, "in_pos")) { glShaderSource(s, n, str, len); return; }
-                  snprintf(out, sizeof out, CABEZA "%s cs_p=in_pos;\n}", src);
+                  if (!strstr(src, "in_pos") || !strstr(src, "mvp")) { glShaderSource(s, n, str, len); return; }
+                  snprintf(out, sizeof out, CABEZA "%s cs_p=in_pos;cs_3d=abs(mvp[0][3])+abs(mvp[1][3])+abs(mvp[2][3]);\n}", src);
               } else if (strstr(src, "out_uv")) {
                   snprintf(out, sizeof out,
                       CABEZA "uniform mediump float cs_t;\n%s"
-                      "{float d=1.0/gl_FragCoord.w;if(d>1.5){"
+                      "{if(cs_3d>0.5){"
                       "vec3 c=gl_FragColor.rgb;float k=float(%d)/100.0;"
-                      "float sol=smoothstep(0.45,0.95,dot(out_col.rgb,vec3(0.3,0.59,0.11)));"
-                      "c*=mix(vec3(1.0),mix(vec3(0.62,0.68,0.86),vec3(1.14,1.08,0.96),sol),k);"
-                      "if(gl_FragColor.a<0.98&&gl_FragColor.b>gl_FragColor.r*1.5&&gl_FragColor.b>gl_FragColor.g*1.15){"
+                      "if(float(%d)>0.5&&gl_FragColor.a<0.98&&gl_FragColor.b>gl_FragColor.r*1.3&&gl_FragColor.b>gl_FragColor.g*1.08){"
                       "float x=cs_p.x,z=cs_p.z,t=cs_t;"
-                      "float h=sin(x*1.5+t*1.1)+sin(z*2.0-t*1.5)+sin((x+z)*0.8+t*0.7);"
-                      "c*=1.0+0.08*h*k;"
-                      "float r=1.0-abs(sin(x*1.1+z*0.4+sin(z*1.7+t)*0.8+t*1.2));"
-                      "c+=vec3(0.16,0.2,0.22)*pow(max(r,0.0),4.0)*k;}"
+                      "float h=sin(x*0.9+1.7*sin(z*0.6+t*0.5)+t*0.8)+sin(z*1.1+1.7*sin(x*0.7-t*0.6)-t*0.7);"
+                      "c*=1.0+0.07*h*k;"
+                      "c=mix(c,vec3(0.85,0.93,1.0),(1.0-smoothstep(0.0,0.5,abs(h)))*0.35*k);}"
+                      "float sol=smoothstep(0.45,0.95,dot(out_col.rgb,vec3(0.3,0.59,0.11)));"
+                      "c*=mix(vec3(1.0),mix(vec3(0.62,0.68,0.86),vec3(1.14,1.08,0.96),sol),k*float(%d));"
                       "c*=mix(vec3(1.0),%s,k);"
-                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((d-40.0)/90.0,0.0,0.5)*k);"
-                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, luz, luz);
+                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((1.0/gl_FragCoord.w-40.0)/90.0,0.0,0.5)*k*float(%d));"
+                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, agua, sombra, luz, luz, niebla);
               } else {
                   snprintf(out, sizeof out,
-                      CABEZA "%s{if(1.0/gl_FragCoord.w>1.5)gl_FragColor.rgb*=mix(vec3(1.0),%s,float(%d)/100.0);}\n}",
+                      CABEZA "%s{if(cs_3d>0.5)gl_FragColor.rgb*=mix(vec3(1.0),%s,float(%d)/100.0);}\n}",
                       src, luz, fuerza);
               }
               const GLchar* q = out;
@@ -187,7 +188,7 @@ jobs:
                       nat.invoke(cl, libs);
                       System.loadLibrary("classicube");
                       System.loadLibrary("cs");
-                      boolean ok = instalar(p.getInt("modo", 0), p.getInt("fuerza", 60),
+                      boolean ok = instalar(p.getInt("modo", 0) + 16 * p.getInt("extras", 7), p.getInt("fuerza", 70),
                           new File(c.getFilesDir(), "shaders.txt").getPath());
                       p.edit().putString("info", ok ? "Enganche puesto" : "No se pudo enganchar").commit();
                   } catch (Throwable e) {
@@ -200,46 +201,109 @@ jobs:
           package com.lanzador.beta;
           import android.app.*;
           import android.content.*;
+          import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
+          import android.view.View;
           import android.widget.*;
           import java.io.*;
           import java.nio.file.Files;
 
           public class MainActivity extends Activity {
               TextView texto;
+              LinearLayout pagina;
+
+              GradientDrawable fondo(int color) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(color);
+                  d.setCornerRadius(36);
+                  return d;
+              }
+
+              LinearLayout tarjeta(String titulo) {
+                  LinearLayout t = new LinearLayout(this);
+                  t.setOrientation(LinearLayout.VERTICAL);
+                  t.setPadding(40, 30, 40, 30);
+                  t.setBackground(fondo(0xFF1C2541));
+                  TextView n = new TextView(this);
+                  n.setText(titulo);
+                  n.setTextSize(18);
+                  n.setTextColor(0xFFFFD166);
+                  t.addView(n);
+                  LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(-1, -2);
+                  m.setMargins(0, 0, 0, 30);
+                  pagina.addView(t, m);
+                  return t;
+              }
+
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
                   SharedPreferences p = getSharedPreferences("cs", 0);
-                  LinearLayout caja = new LinearLayout(this);
-                  caja.setOrientation(LinearLayout.VERTICAL);
-                  caja.setPadding(40, 60, 40, 40);
+                  pagina = new LinearLayout(this);
+                  pagina.setOrientation(LinearLayout.VERTICAL);
+                  pagina.setPadding(40, 60, 40, 40);
+                  TextView nombre = new TextView(this);
+                  nombre.setText("CubeShade 0.7");
+                  nombre.setTextSize(30);
+                  nombre.setPadding(0, 0, 0, 30);
+                  pagina.addView(nombre);
+
+                  LinearLayout estilo = tarjeta("Estilo");
                   RadioGroup g = new RadioGroup(this);
                   String[] n = {"Sin shader", "Atardecer", "Noche", "Dia"};
                   for (int i = 0; i < n.length; i++) {
                       RadioButton r = new RadioButton(this);
                       r.setId(100 + i);
                       r.setText(n[i]);
+                      r.setMinHeight(120);
                       g.addView(r);
                   }
-                  g.check(100 + p.getInt("modo", 0));
-                  TextView t = new TextView(this);
-                  t.setText("Intensidad");
+                  g.check(100 + p.getInt("modo", 1));
+                  estilo.addView(g);
+
+                  LinearLayout efectos = tarjeta("Efectos");
+                  String[] e = {"Agua con espuma", "Sombras", "Niebla"};
+                  Switch[] sw = new Switch[3];
+                  for (int i = 0; i < 3; i++) {
+                      sw[i] = new Switch(this);
+                      sw[i].setText(e[i]);
+                      sw[i].setMinHeight(120);
+                      sw[i].setChecked((p.getInt("extras", 7) & (1 << i)) != 0);
+                      efectos.addView(sw[i]);
+                  }
+
+                  LinearLayout nivel = tarjeta("Intensidad");
+                  TextView valor = new TextView(this);
                   SeekBar fuerza = new SeekBar(this);
                   fuerza.setMax(100);
+                  fuerza.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      public void onProgressChanged(SeekBar s, int v, boolean u) { valor.setText(v + " %"); }
+                      public void onStartTrackingTouch(SeekBar s) {}
+                      public void onStopTrackingTouch(SeekBar s) {}
+                  });
                   fuerza.setProgress(p.getInt("fuerza", 70));
+                  nivel.addView(valor);
+                  nivel.addView(fuerza);
+
                   Button jugar = new Button(this);
-                  jugar.setText("Jugar");
+                  jugar.setText("JUGAR");
+                  jugar.setTextSize(22);
+                  jugar.setTextColor(Color.WHITE);
+                  jugar.setBackground(fondo(0xFF2A9D55));
+                  pagina.addView(jugar, new LinearLayout.LayoutParams(-1, 180));
                   texto = new TextView(this);
-                  caja.addView(g);
-                  caja.addView(t);
-                  caja.addView(fuerza);
-                  caja.addView(jugar);
-                  caja.addView(texto);
+                  pagina.addView(texto);
+
                   ScrollView s = new ScrollView(this);
-                  s.addView(caja);
+                  s.setBackgroundColor(0xFF0B132B);
+                  s.addView(pagina);
                   setContentView(s);
+
                   jugar.setOnClickListener(v -> {
-                      p.edit().putInt("modo", g.getCheckedRadioButtonId() - 100).putInt("fuerza", fuerza.getProgress()).commit();
+                      int extras = 0;
+                      for (int i = 0; i < 3; i++) if (sw[i].isChecked()) extras |= 1 << i;
+                      p.edit().putInt("modo", g.getCheckedRadioButtonId() - 100).putInt("extras", extras)
+                          .putInt("fuerza", fuerza.getProgress()).commit();
                       new File(getFilesDir(), "shaders.txt").delete();
                       for (ActivityManager.RunningAppProcessInfo i : getSystemService(ActivityManager.class).getRunningAppProcesses())
                           if (i.processName.endsWith(":juego")) android.os.Process.killProcess(i.pid);
@@ -251,9 +315,7 @@ jobs:
                   String info = getSharedPreferences("cs", 0).getString("info", "");
                   try {
                       info += "\n" + new String(Files.readAllBytes(new File(getFilesDir(), "shaders.txt").toPath()));
-                  } catch (IOException e) {
-                      info += "\nShaders modificados: 0";
-                  }
+                  } catch (IOException e) {}
                   texto.setText(info);
               }
           }
@@ -271,7 +333,7 @@ jobs:
             <uses-permission android:name="android.permission.INTERNET"/>
             <queries><package android:name="com.classicube.android.client"/></queries>
             <application android:name=".App" android:label="CubeShade" android:icon="@drawable/icono">
-              <activity android:name=".MainActivity" android:exported="true">
+              <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>

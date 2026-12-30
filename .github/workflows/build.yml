@@ -23,7 +23,7 @@ jobs:
               namespace 'com.lanzador.beta'
               compileSdk 34
               defaultConfig {
-                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 5; versionName '0.5'
+                  applicationId 'com.lanzador.beta'; minSdk 28; targetSdk 28; versionCode 6; versionName '0.6'
                   ndk { abiFilters 'arm64-v8a' }
               }
               externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
@@ -33,7 +33,7 @@ jobs:
           cmake_minimum_required(VERSION 3.22.1)
           project(cs C)
           add_library(cs SHARED cs.c)
-          target_link_libraries(cs GLESv2)
+          target_link_libraries(cs GLESv2 m)
           E
           cat > app/src/main/cpp/cs.c <<'E'
           #include <jni.h>
@@ -42,12 +42,13 @@ jobs:
           #include <sys/mman.h>
           #include <unistd.h>
           #include <stdio.h>
-          #include <stdlib.h>
           #include <string.h>
           #include <time.h>
+          #include <math.h>
           #include <GLES2/gl2.h>
           static int modo, fuerza, cambiados, puesto;
           static char ruta[512];
+          #define CABEZA "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define CSP highp\n#else\n#define CSP mediump\n#endif\nvarying CSP vec3 cs_p;\n"
 
           static void mi_uso(GLuint p) {
               glUseProgram(p);
@@ -56,13 +57,13 @@ jobs:
               if (u < 0) return;
               struct timespec t;
               clock_gettime(CLOCK_MONOTONIC, &t);
-              glUniform1f(u, (float)(t.tv_sec % 100) + t.tv_nsec / 1e9f);
+              glUniform1f(u, (float)fmod(t.tv_sec + t.tv_nsec / 1e9, 62.8318530718));
           }
 
           static void mi_fuente(GLuint s, GLsizei n, const GLchar* const* str, const GLint* len) {
               GLint tipo = 0;
               glGetShaderiv(s, GL_SHADER_TYPE, &tipo);
-              static char src[8192], out[12000], fx[2048];
+              static char src[8192], out[14000];
               size_t total = 0;
               for (int i = 0; i < n; i++) {
                   size_t l = (len && len[i] >= 0) ? (size_t)len[i] : strlen(str[i]);
@@ -72,29 +73,32 @@ jobs:
               }
               src[total] = 0;
               char* fin = strrchr(src, '}');
-              if (!modo || !fin || !strstr(src, "main")) { glShaderSource(s, n, str, len); return; }
+              if (!modo || !fin) { glShaderSource(s, n, str, len); return; }
               *fin = 0;
+              const char* luz = modo == 1 ? "vec3(1.15,0.95,0.78)" : modo == 2 ? "vec3(0.5,0.6,0.9)" : "vec3(1.05,1.05,1.02)";
               if (tipo == GL_VERTEX_SHADER) {
                   if (!strstr(src, "in_pos")) { glShaderSource(s, n, str, len); return; }
-                  snprintf(out, sizeof out, "varying mediump vec3 cs_p;\n%s cs_p=in_pos;\n}", src);
-              } else {
-                  if (!strstr(src, "gl_FragColor")) { glShaderSource(s, n, str, len); return; }
-                  const char* luz = modo == 1 ? "vec3(1.2,0.93,0.72)" : modo == 2 ? "vec3(0.45,0.55,0.9)" : "vec3(1.08,1.08,1.05)";
-                  fx[0] = 0;
-                  if (strstr(src, "out_uv"))
-                      snprintf(fx, sizeof fx,
-                          "if(c.b>c.r*1.4&&c.b>c.g*1.1){"
-                          "float w=sin(cs_p.x*2.0+cs_t*2.0)*sin(cs_p.z*2.0+cs_t*1.6);"
-                          "c*=1.0+0.3*w*k;c=mix(c,vec3(0.6,0.75,1.0),0.25*k);"
-                          "c+=vec3(pow(max(w,0.0),6.0)*0.7*k);}");
+                  snprintf(out, sizeof out, CABEZA "%s cs_p=in_pos;\n}", src);
+              } else if (strstr(src, "out_uv")) {
                   snprintf(out, sizeof out,
-                      "varying mediump vec3 cs_p;\nuniform mediump float cs_t;\n%s"
-                      "{float d=1.0/gl_FragCoord.w;if(d>1.5){vec3 c=gl_FragColor.rgb;float k=float(%d)/100.0;"
-                      "%s"
+                      CABEZA "uniform mediump float cs_t;\n%s"
+                      "{float d=1.0/gl_FragCoord.w;if(d>1.5){"
+                      "vec3 c=gl_FragColor.rgb;float k=float(%d)/100.0;"
+                      "float sol=smoothstep(0.45,0.95,dot(out_col.rgb,vec3(0.3,0.59,0.11)));"
+                      "c*=mix(vec3(1.0),mix(vec3(0.62,0.68,0.86),vec3(1.14,1.08,0.96),sol),k);"
+                      "if(gl_FragColor.a<0.98&&gl_FragColor.b>gl_FragColor.r*1.5&&gl_FragColor.b>gl_FragColor.g*1.15){"
+                      "float x=cs_p.x,z=cs_p.z,t=cs_t;"
+                      "float h=sin(x*1.5+t*1.1)+sin(z*2.0-t*1.5)+sin((x+z)*0.8+t*0.7);"
+                      "c*=1.0+0.08*h*k;"
+                      "float r=1.0-abs(sin(x*1.1+z*0.4+sin(z*1.7+t)*0.8+t*1.2));"
+                      "c+=vec3(0.16,0.2,0.22)*pow(max(r,0.0),4.0)*k;}"
                       "c*=mix(vec3(1.0),%s,k);"
-                      "c+=c*max(dot(c,vec3(0.3,0.59,0.11))-0.55,0.0)*k;"
-                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((d-12.0)/60.0,0.0,0.8)*k);"
-                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, fx, luz, luz);
+                      "c=mix(c,vec3(0.72,0.8,0.95)*%s,clamp((d-40.0)/90.0,0.0,0.5)*k);"
+                      "gl_FragColor.rgb=c;}}\n}", src, fuerza, luz, luz);
+              } else {
+                  snprintf(out, sizeof out,
+                      CABEZA "%s{if(1.0/gl_FragCoord.w>1.5)gl_FragColor.rgb*=mix(vec3(1.0),%s,float(%d)/100.0);}\n}",
+                      src, luz, fuerza);
               }
               const GLchar* q = out;
               glShaderSource(s, 1, &q, NULL);
@@ -210,7 +214,7 @@ jobs:
                   caja.setOrientation(LinearLayout.VERTICAL);
                   caja.setPadding(40, 60, 40, 40);
                   RadioGroup g = new RadioGroup(this);
-                  String[] n = {"Sin shader", "Atardecer", "Noche", "Colores vivos"};
+                  String[] n = {"Sin shader", "Atardecer", "Noche", "Dia"};
                   for (int i = 0; i < n.length; i++) {
                       RadioButton r = new RadioButton(this);
                       r.setId(100 + i);
@@ -222,11 +226,10 @@ jobs:
                   t.setText("Intensidad");
                   SeekBar fuerza = new SeekBar(this);
                   fuerza.setMax(100);
-                  fuerza.setProgress(p.getInt("fuerza", 60));
+                  fuerza.setProgress(p.getInt("fuerza", 70));
                   Button jugar = new Button(this);
                   jugar.setText("Jugar");
                   texto = new TextView(this);
-                  texto.setTextIsSelectable(true);
                   caja.addView(g);
                   caja.addView(t);
                   caja.addView(fuerza);

@@ -11,44 +11,45 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > l1.py <<'PY'
+          cat > n1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v2.py'
+          marca = 'python3 ' + 'l2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.7')
+              raise SystemExit('No encuentro la 1.8')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('l1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('n1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 l1.py
-          bash -e l1.sh
-          cat > l2.py <<'PY'
+          python3 n1.py
+          bash -e n1.sh
+          cat > n2.py <<'PY'
           p = 'app/src/main/cpp/cs.c'
           s = open(p).read()
-          a = s.index('"mediump float q=abs(')
-          b = s.index('sizeof agua - strlen(agua) - 1);', a)
-          nuevo = r'''"CSP float u=cs_p.x+cs_p.y*0.7,v=cs_p.z+cs_p.y*0.7,t=cs_t;"
-          "mediump float m=cs_s(u*0.23+t*0.03125),n=cs_s(v*0.27-t*0.015625);"
-          "mediump float h=cs_s(u*0.31+0.35*n+t*0.046875)+cs_s(v*0.29+0.35*m-t*0.03125);"
-          "mediump float q=1.0-smoothstep(0.0,0.8,abs(h));"
-          "mediump vec3 r=vec3(0.36,0.06,0.02)*(0.4+gl_FragColor.r*0.8);"
-          "r=mix(r,vec3(1.0,0.33,0.02),smoothstep(0.15,0.65,q));"
-          "r=mix(r,vec3(1.0,0.9,0.42),smoothstep(0.7,1.0,q));"
-          "gl_FragColor.rgb=r/max(cs_mul,vec3(0.2));}",
-          '''
+          fin = 'sizeof agua - strlen(agua) - 1);'
+          a = s.index('if (agua[0]) strncat(agua,')
+          b = s.index(fin, a) + len(fin)
+          nuevo = r'''if (agua[0]) {
+              size_t u = strlen(agua);
+              float br = ((modo >> 7) & 127) / 100.0f;
+              snprintf(agua + u, sizeof agua - u,
+                  "if(gl_FragColor.a>0.98&&gl_FragColor.r>0.6&&gl_FragColor.g<gl_FragColor.r*0.65"
+                  "&&gl_FragColor.g>gl_FragColor.r*0.2&&gl_FragColor.b<gl_FragColor.g*0.5){"
+                  "gl_FragColor.rgb=(gl_FragColor.rgb*%.3f+vec3(0.22,0.12,0.0)*%.3f)/max(cs_mul,vec3(0.2));}",
+                  1.0f + 0.25f * br, br);
+          }'''
           open(p, 'w').write(s[:a] + nuevo + s[b:])
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.7', 'de shaders · 1.8')
-          cambiar('app/build.gradle', 'versionCode 17', 'versionCode 18')
-          cambiar('app/build.gradle', "'1.7'", "'1.8'")
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.8', 'de shaders · 1.9')
+          cambiar('app/build.gradle', 'versionCode 18', 'versionCode 19')
+          cambiar('app/build.gradle', "'1.8'", "'1.9'")
           PY
-          python3 l2.py
+          python3 n2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

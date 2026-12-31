@@ -11,84 +11,51 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > e1.py <<'PY'
+          cat > o1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'c2.py'
+          marca = 'python3 ' + 'e2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.1')
+              raise SystemExit('No encuentro la 2.2')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('e1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('o1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 e1.py
-          bash -e e1.sh
-          mkdir -p app/src/main/res/values
-          cat > app/src/main/res/values/estilo.xml <<'E'
-          <resources>
-              <style name="Juego" parent="android:Theme.Material.NoActionBar.Fullscreen">
-                  <item name="android:alertDialogTheme">@style/Aviso</item>
-              </style>
-              <style name="Aviso" parent="android:Theme.Material.Dialog.Alert">
-                  <item name="android:windowBackground">@drawable/aviso</item>
-                  <item name="android:colorAccent">#2EA35A</item>
-              </style>
-          </resources>
-          E
-          cat > app/src/main/res/drawable/aviso.xml <<'E'
-          <inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
-              <shape>
-                  <solid android:color="#181D25"/>
-                  <stroke android:width="1dp" android:color="#2EA35A"/>
-                  <corners android:radius="12dp"/>
-              </shape>
-          </inset>
-          E
-          cat > e2.py <<'PY'
+          python3 o1.py
+          bash -e o1.sh
+          cat > o2.py <<'PY'
+          p = 'app/src/main/cpp/cs.c'
+          s = open(p).read()
+          a = s.index('"mediump float w=cs_s(')
+          b = s.index('gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.55')
+          nuevo = r'''"gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.18,0.52,0.95),0.4*k);"
+          "mediump float cerca=clamp((24.0-1.0/gl_FragCoord.w)/8.0,0.0,1.0);"
+          "if(cerca>0.0){"
+          "mediump float w=cs_s((cs_p.x+cs_p.z*0.5)*0.09+cs_t*0.09375);"
+          "mediump float h=cs_s(cs_p.x*0.21+0.22*w+cs_t*0.140625)"
+          "+cs_s(cs_p.z*0.19-0.22*w-cs_t*0.109375);"
+          "mediump float l=(1.0-smoothstep(0.10,0.22,abs(h)))*cerca;"
+          "gl_FragColor.rgb+=vec3(0.07)*step(0.9,h)*k*cerca;"
+          "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.92,0.98,1.0),l*0.6*k);}"
+          "'''
+          open(p, 'w').write(s[:a] + nuevo + s[b:])
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          j = 'app/src/main/java/com/lanzador/beta/App.java'
-          cambiar(j, '{"No, seguir", "Sí, salir"}', '{"Sí, salir", "No, seguir"}')
-          cambiar(j, 'salir = i == 1;', 'salir = i == 0;')
-          a = 'void atras(final android.app.Activity a) {'
-          cambiar(j, a, '''static boolean traduciendo;
-
-          void traducir() {
-              if (traduciendo || android.os.Build.VERSION.SDK_INT < 29) return;
-              traduciendo = true;
-              final android.os.Handler h = new android.os.Handler();
-              h.post(new Runnable() {
-                  public void run() {
-                      for (android.view.View v : android.view.inspector.WindowInspector.getGlobalWindowViews()) revisar(v);
-                      h.postDelayed(this, 300);
-                  }
-              });
-          }
-
-          void revisar(android.view.View v) {
-              if (v instanceof android.widget.TextView) {
-                  android.widget.TextView t = (android.widget.TextView) v;
-                  String s = t.getText().toString();
-                  if (s.equals("One time load")) t.setText("Primera carga");
-                  else if (s.startsWith("Initialising font cache")) t.setText("Preparando las letras. Puede tardar unos segundos.");
-                  else if (s.equals("Close")) t.setText("Cerrar");
-              } else if (v instanceof android.view.ViewGroup) {
-                  android.view.ViewGroup g = (android.view.ViewGroup) v;
-                  for (int i = 0; i < g.getChildCount(); i++) revisar(g.getChildAt(i));
-              }
-          }
-
-          ''' + a + '\n    traducir();')
-          cambiar('app/src/main/AndroidManifest.xml', '@android:style/Theme.NoTitleBar.Fullscreen', '@style/Juego')
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 2.1', 'de shaders · 2.2')
-          cambiar('app/build.gradle', 'versionCode 21', 'versionCode 22')
-          cambiar('app/build.gradle', "'2.1'", "'2.2'")
+          cambiar(p, 'Shaders modificados', 'Efectos cargados')
+          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
+          cambiar(j, '{"Inicio", "Shaders", "Ajustes"}', '{"Inicio", "Efectos", "Ajustes"}')
+          cambiar(j, 'panel(paginas[1], "EFECTOS")', 'panel(paginas[1], "OPCIONES")')
+          cambiar(j, '"BLOOM"', '"BRILLO"')
+          cambiar(j, 'ESTADO DE SHADERS', 'ESTADO DE LOS EFECTOS')
+          cambiar(j, 'Lanzador de shaders · 2.2', 'Lanzador de efectos · 2.3')
+          cambiar('app/build.gradle', 'versionCode 22', 'versionCode 23')
+          cambiar('app/build.gradle', "'2.2'", "'2.3'")
           PY
-          python3 e2.py
+          python3 o2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

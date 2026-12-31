@@ -11,45 +11,102 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > n1.py <<'PY'
+          cat > w1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'l2.py'
+          marca = 'python3 ' + 'n2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.8')
+              raise SystemExit('No encuentro la 1.9')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('n1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('w1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 n1.py
-          bash -e n1.sh
-          cat > n2.py <<'PY'
-          p = 'app/src/main/cpp/cs.c'
-          s = open(p).read()
-          fin = 'sizeof agua - strlen(agua) - 1);'
-          a = s.index('if (agua[0]) strncat(agua,')
-          b = s.index(fin, a) + len(fin)
-          nuevo = r'''if (agua[0]) {
-              size_t u = strlen(agua);
-              float br = ((modo >> 7) & 127) / 100.0f;
-              snprintf(agua + u, sizeof agua - u,
-                  "if(gl_FragColor.a>0.98&&gl_FragColor.r>0.6&&gl_FragColor.g<gl_FragColor.r*0.65"
-                  "&&gl_FragColor.g>gl_FragColor.r*0.2&&gl_FragColor.b<gl_FragColor.g*0.5){"
-                  "gl_FragColor.rgb=(gl_FragColor.rgb*%.3f+vec3(0.22,0.12,0.0)*%.3f)/max(cs_mul,vec3(0.2));}",
-                  1.0f + 0.25f * br, br);
-          }'''
-          open(p, 'w').write(s[:a] + nuevo + s[b:])
+          python3 w1.py
+          bash -e w1.sh
+          cat > w2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.8', 'de shaders · 1.9')
-          cambiar('app/build.gradle', 'versionCode 18', 'versionCode 19')
-          cambiar('app/build.gradle', "'1.8'", "'1.9'")
+          c = 'app/src/main/cpp/cs.c'
+          s = open(c).read()
+          a = s.index('if (agua[0]) {')
+          b = s.index('1.0f + 0.25f * br, br);', a)
+          b = s.index('}', b) + 1
+          lava = r'''if (agua[0]) strncat(agua,
+              "if(gl_FragColor.a>0.98&&gl_FragColor.r>0.6&&gl_FragColor.g<gl_FragColor.r*0.65"
+              "&&gl_FragColor.g>gl_FragColor.r*0.2&&gl_FragColor.b<gl_FragColor.g*0.5)"
+              "gl_FragColor.rgb/=max(cs_mul,vec3(0.2));",
+              sizeof agua - strlen(agua) - 1);'''
+          open(c, 'w').write(s[:a] + lava + s[b:])
+          cambiar(c, '"if(m==0)c*=smoothstep(0.62,0.95,dot(c,vec3(0.3,0.59,0.11)));"',
+              r'''"if(m==0){float lv=step(0.6,c.r)*step(c.g,c.r*0.65)*step(c.r*0.2,c.g)*step(c.b,c.g*0.5);"
+              "c*=max(smoothstep(0.62,0.95,dot(c,vec3(0.3,0.59,0.11))),lv*0.7);}"''')
+          extra = r'''static double ultimo3d;
+          static double ahora(void) {
+              struct timespec t;
+              clock_gettime(CLOCK_MONOTONIC, &t);
+              return t.tv_sec + t.tv_nsec / 1e9;
+          }
+          static void mi_color(GLint l, GLfloat r, GLfloat g, GLfloat b) {
+              if ((modo & 15) && (modo & 16) && r < 0.04f && g < 0.04f && b > 0.15f && b < 0.25f) {
+                  r = 0.04f; g = 0.22f; b = 0.42f;
+              }
+              glUniform3f(l, r, g, b);
+          }
+          JNIEXPORT jboolean JNICALL Java_com_lanzador_beta_App_enMenu(JNIEnv* e, jclass c) {
+              return ahora() - ultimo3d > 1.0;
+          }
+          '''
+          cambiar(c, 'static void mi_dibujo(', extra + 'static void mi_dibujo(')
+          cambiar(c, 'hubo3d = 1;', '{ hubo3d = 1; ultimo3d = ahora(); }')
+          a = 'if (!strcmp(nom, "glUniformMatrix4fv")) f = (void*)mi_matriz;'
+          cambiar(c, a, a + ' if (!strcmp(nom, "glUniform3f")) f = (void*)mi_color;')
+          j = 'app/src/main/java/com/lanzador/beta/App.java'
+          atras = '''static native boolean enMenu();
+
+          void atras(final android.app.Activity a) {
+              final android.view.Window.Callback orig = a.getWindow().getCallback();
+              if (orig == null || java.lang.reflect.Proxy.isProxyClass(orig.getClass())) return;
+              Object proxy = java.lang.reflect.Proxy.newProxyInstance(App.class.getClassLoader(),
+                  new Class<?>[]{android.view.Window.Callback.class}, (x, m, args) -> {
+                      if (m.getName().equals("dispatchKeyEvent")) {
+                          android.view.KeyEvent k = (android.view.KeyEvent) args[0];
+                          boolean menu = false;
+                          try { menu = enMenu(); } catch (Throwable e) {}
+                          if (menu && k.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
+                              if (k.getAction() == android.view.KeyEvent.ACTION_UP) preguntar(a);
+                              return true;
+                          }
+                      }
+                      return m.invoke(orig, args);
+                  });
+              a.getWindow().setCallback((android.view.Window.Callback) proxy);
+          }
+
+          void preguntar(final android.app.Activity a) {
+              new android.app.AlertDialog.Builder(a)
+                  .setMessage("¿Seguro que quieres salir del juego?")
+                  .setNegativeButton("No", null)
+                  .setPositiveButton("Sí", (d, w) -> {
+                      a.startActivity(new android.content.Intent(a, MainActivity.class)
+                          .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                      new android.os.Handler().postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
+                  }).show();
+          }
+
+          '''
+          m = '@Override public void onCreate()'
+          cambiar(j, m, atras + m)
+          cambiar(j, 'public void onActivityResumed(android.app.Activity a) { a.setRequestedOrientation(giro); }',
+              'public void onActivityResumed(android.app.Activity a) { a.setRequestedOrientation(giro); atras(a); }')
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.9', 'de shaders · 2.0')
+          cambiar('app/build.gradle', 'versionCode 19', 'versionCode 20')
+          cambiar('app/build.gradle', "'1.9'", "'2.0'")
           PY
-          python3 n2.py
+          python3 w2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

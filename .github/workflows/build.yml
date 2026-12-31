@@ -1,5 +1,7 @@
 name: Crear APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -11,75 +13,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > q1.py <<'PY'
+          if [ ! -f llave.jks ]; then
+            keytool -genkeypair -keystore llave.jks -storepass cubeshade -keypass cubeshade -alias cs -keyalg RSA -keysize 2048 -validity 10000 -dname CN=CubeShade
+            git config user.name CubeShade
+            git config user.email cubeshade@users.noreply.github.com
+            git add llave.jks
+            git commit -m "Clave fija de CubeShade"
+            git push
+          fi
+      - run: |
+          cat > k1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'd2.py'
+          marca = 'python3 ' + 'q2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.6')
+              raise SystemExit('No encuentro la 2.7')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('q1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('k1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 q1.py
-          bash -e q1.sh
-          cat > q2.py <<'PY'
-          def cambiar(p, a, b):
-              s = open(p).read()
-              assert a in s, a
-              open(p, 'w').write(s.replace(a, b))
-          c = 'app/src/main/cpp/cs.c'
-          s = open(c).read()
-          a = s.index('static void mi_uso(')
-          b = s.index('\n}', a) + 2
-          nuevo = r'''static float hora;
-          static unsigned cuadro, enviado[64];
-          static GLuint vistos[64];
-          static GLint lugares[64];
-          static void mi_limpiar(GLbitfield m) {
-              struct timespec t;
-              clock_gettime(CLOCK_MONOTONIC, &t);
-              hora = (float)fmod(t.tv_sec + t.tv_nsec / 1e9, 64.0);
-              cuadro++;
-              glClear(m);
+          python3 k1.py
+          bash -e k1.sh
+          cat >> app/build.gradle <<'E'
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile rootProject.file('llave.jks')
+                      storePassword 'cubeshade'
+                      keyAlias 'cs'
+                      keyPassword 'cubeshade'
+                  }
+              }
           }
-          static void mi_uso(GLuint p) {
-              glUseProgram(p);
-              actual = p;
-              if (!p) { reloj = -1; return; }
-              int i = p & 63;
-              if (vistos[i] != p) {
-                  vistos[i] = p;
-                  lugares[i] = glGetUniformLocation(p, "cs_t");
-                  enviado[i] = cuadro - 1;
-              }
-              reloj = lugares[i];
-          }'''
-          s = s[:a] + nuevo + s[b:]
-          a = s.index('if (reloj >= 0) {')
-          b = s.index('if (persp[actual & 63])', a)
-          s = s[:a] + '''if (reloj >= 0 && enviado[actual & 63] != cuadro) {
-                  enviado[actual & 63] = cuadro;
-                  glUniform1f(reloj, hora);
-              }
-              ''' + s[b:]
-          open(c, 'w').write(s)
-          a = 'glGetShaderiv(s, GL_SHADER_TYPE, &tipo);'
-          cambiar(c, a, a + ' memset(vistos, 0, sizeof vistos);')
-          a = 'if (!strcmp(nom, "glUniform3f")) f = (void*)mi_color;'
-          cambiar(c, a, a + ' if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;')
-          cambiar(c, 'i <= 2; i++) {', 'i <= 1; i++) {')
-          cambiar(c, '(float)i / w', '1.6f * i / w')
-          cambiar(c, '(float)i / h', '1.6f * i / h')
-          cambiar(c, 'in_uv.y<0.0898427){', 'in_uv.y<0.0898427&&gl_Position.w<24.0){')
-          cambiar(c, '*0.045,0.0);}', '*0.045,0.0)*clamp((24.0-gl_Position.w)/8.0,0.0,1.0);}')
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de efectos · 2.6', 'de efectos · 2.7')
-          cambiar('app/build.gradle', 'versionCode 26', 'versionCode 27')
-          cambiar('app/build.gradle', "'2.6'", "'2.7'")
-          PY
-          python3 q2.py
+          E
+          sed -i "s/versionCode 27/versionCode 28/; s/'2.7'/'2.8'/" app/build.gradle
+          sed -i 's/de efectos · 2.7/de efectos · 2.8/' app/src/main/java/com/lanzador/beta/MainActivity.java
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

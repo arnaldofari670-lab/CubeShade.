@@ -11,90 +11,84 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > c1.py <<'PY'
+          cat > e1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'w2.py'
+          marca = 'python3 ' + 'c2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.0')
+              raise SystemExit('No encuentro la 2.1')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('c1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('e1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 c1.py
-          bash -e c1.sh
-          cat > c2.py <<'PY'
-          p = 'app/src/main/java/com/lanzador/beta/App.java'
-          s = open(p).read()
-          a = s.index('void preguntar(')
-          b = s.index('@Override public void onCreate()')
-          nuevo = '''void preguntar(final android.app.Activity a) {
-              final float px = a.getResources().getDisplayMetrics().density;
-              final android.app.Dialog d = new android.app.Dialog(a);
-              d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-              android.widget.LinearLayout caja = new android.widget.LinearLayout(a);
-              caja.setOrientation(android.widget.LinearLayout.VERTICAL);
-              int m = (int) (20 * px);
-              caja.setPadding(m, m, m, m);
-              caja.setBackground(fondo(0xFF181D25, 0xFF2A313C, px));
-              texto(a, caja, "CubeShade", 20, 0xFF2EA35A).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-              texto(a, caja, "¿Seguro que quieres salir del juego?", 15, 0xFFF2F4F7).setPadding(0, m / 2, 0, m);
-              android.widget.LinearLayout fila = new android.widget.LinearLayout(a);
-              caja.addView(fila);
-              String[] nombres = {"No, seguir", "Sí, salir"};
-              for (int i = 0; i < 2; i++) {
-                  final boolean salir = i == 1;
-                  android.widget.TextView t = texto(a, fila, nombres[i], 15, 0xFFF2F4F7);
-                  t.setGravity(android.view.Gravity.CENTER);
-                  t.setPadding(0, (int) (13 * px), 0, (int) (13 * px));
-                  t.setBackground(fondo(salir ? 0xFF2EA35A : 0xFF0E1116, salir ? 0xFF2EA35A : 0xFF2A313C, px));
-                  android.widget.LinearLayout.LayoutParams l = new android.widget.LinearLayout.LayoutParams(0, -2, 1);
-                  l.setMargins(m / 5, 0, m / 5, 0);
-                  t.setLayoutParams(l);
-                  t.setOnClickListener(v -> {
-                      d.dismiss();
-                      if (!salir) return;
-                      a.startActivity(new android.content.Intent(a, MainActivity.class)
-                          .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
-                      new android.os.Handler().postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
-                  });
-              }
-              d.setContentView(caja);
-              d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-              d.show();
-              d.getWindow().setLayout((int) (340 * px), -2);
-          }
-
-          android.graphics.drawable.GradientDrawable fondo(int color, int borde, float px) {
-              android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-              g.setColor(color);
-              g.setCornerRadius(12 * px);
-              g.setStroke((int) px, borde);
-              return g;
-          }
-
-          android.widget.TextView texto(android.app.Activity a, android.widget.LinearLayout en, String s, int tam, int color) {
-              android.widget.TextView t = new android.widget.TextView(a);
-              t.setText(s);
-              t.setTextSize(tam);
-              t.setTextColor(color);
-              en.addView(t);
-              return t;
-          }
-
-          '''
-          open(p, 'w').write(s[:a] + nuevo + s[b:])
+          python3 e1.py
+          bash -e e1.sh
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/estilo.xml <<'E'
+          <resources>
+              <style name="Juego" parent="android:Theme.Material.NoActionBar.Fullscreen">
+                  <item name="android:alertDialogTheme">@style/Aviso</item>
+              </style>
+              <style name="Aviso" parent="android:Theme.Material.Dialog.Alert">
+                  <item name="android:windowBackground">@drawable/aviso</item>
+                  <item name="android:colorAccent">#2EA35A</item>
+              </style>
+          </resources>
+          E
+          cat > app/src/main/res/drawable/aviso.xml <<'E'
+          <inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+              <shape>
+                  <solid android:color="#181D25"/>
+                  <stroke android:width="1dp" android:color="#2EA35A"/>
+                  <corners android:radius="12dp"/>
+              </shape>
+          </inset>
+          E
+          cat > e2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 2.0', 'de shaders · 2.1')
-          cambiar('app/build.gradle', 'versionCode 20', 'versionCode 21')
-          cambiar('app/build.gradle', "'2.0'", "'2.1'")
+          j = 'app/src/main/java/com/lanzador/beta/App.java'
+          cambiar(j, '{"No, seguir", "Sí, salir"}', '{"Sí, salir", "No, seguir"}')
+          cambiar(j, 'salir = i == 1;', 'salir = i == 0;')
+          a = 'void atras(final android.app.Activity a) {'
+          cambiar(j, a, '''static boolean traduciendo;
+
+          void traducir() {
+              if (traduciendo || android.os.Build.VERSION.SDK_INT < 29) return;
+              traduciendo = true;
+              final android.os.Handler h = new android.os.Handler();
+              h.post(new Runnable() {
+                  public void run() {
+                      for (android.view.View v : android.view.inspector.WindowInspector.getGlobalWindowViews()) revisar(v);
+                      h.postDelayed(this, 300);
+                  }
+              });
+          }
+
+          void revisar(android.view.View v) {
+              if (v instanceof android.widget.TextView) {
+                  android.widget.TextView t = (android.widget.TextView) v;
+                  String s = t.getText().toString();
+                  if (s.equals("One time load")) t.setText("Primera carga");
+                  else if (s.startsWith("Initialising font cache")) t.setText("Preparando las letras. Puede tardar unos segundos.");
+                  else if (s.equals("Close")) t.setText("Cerrar");
+              } else if (v instanceof android.view.ViewGroup) {
+                  android.view.ViewGroup g = (android.view.ViewGroup) v;
+                  for (int i = 0; i < g.getChildCount(); i++) revisar(g.getChildAt(i));
+              }
+          }
+
+          ''' + a + '\n    traducir();')
+          cambiar('app/src/main/AndroidManifest.xml', '@android:style/Theme.NoTitleBar.Fullscreen', '@style/Juego')
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 2.1', 'de shaders · 2.2')
+          cambiar('app/build.gradle', 'versionCode 21', 'versionCode 22')
+          cambiar('app/build.gradle', "'2.1'", "'2.2'")
           PY
-          python3 c2.py
+          python3 e2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

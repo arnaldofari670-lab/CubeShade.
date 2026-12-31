@@ -11,51 +11,61 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > o1.py <<'PY'
+          cat > r1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'e2.py'
+          marca = 'python3 ' + 'o2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.2')
+              raise SystemExit('No encuentro la 2.3')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('o1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('r1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 o1.py
-          bash -e o1.sh
-          cat > o2.py <<'PY'
-          p = 'app/src/main/cpp/cs.c'
-          s = open(p).read()
-          a = s.index('"mediump float w=cs_s(')
-          b = s.index('gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.55')
-          nuevo = r'''"gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.18,0.52,0.95),0.4*k);"
-          "mediump float cerca=clamp((24.0-1.0/gl_FragCoord.w)/8.0,0.0,1.0);"
-          "if(cerca>0.0){"
-          "mediump float w=cs_s((cs_p.x+cs_p.z*0.5)*0.09+cs_t*0.09375);"
-          "mediump float h=cs_s(cs_p.x*0.21+0.22*w+cs_t*0.140625)"
-          "+cs_s(cs_p.z*0.19-0.22*w-cs_t*0.109375);"
-          "mediump float l=(1.0-smoothstep(0.10,0.22,abs(h)))*cerca;"
-          "gl_FragColor.rgb+=vec3(0.07)*step(0.9,h)*k*cerca;"
-          "gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.92,0.98,1.0),l*0.6*k);}"
-          "'''
-          open(p, 'w').write(s[:a] + nuevo + s[b:])
+          python3 r1.py
+          bash -e r1.sh
+          cat > r2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar(p, 'Shaders modificados', 'Efectos cargados')
+          j = 'app/src/main/java/com/lanzador/beta/App.java'
+          a = 'void revisar(android.view.View v) {'
+          cambiar(j, a, '''static android.view.View superficie;
+
+          float escala() {
+              return getSharedPreferences("cs", 0).getInt("res", 100) / 100f;
+          }
+
+          ''' + a + '''
+              if (v instanceof android.view.SurfaceView) {
+                  superficie = v;
+                  float e = escala();
+                  if (e < 1 && v.getWidth() > 0)
+                      ((android.view.SurfaceView) v).getHolder().setFixedSize((int) (v.getWidth() * e), (int) (v.getHeight() * e));
+                  return;
+              }''')
+          a = 'if (m.getName().equals("dispatchKeyEvent")) {'
+          cambiar(j, a, '''if (m.getName().equals("dispatchTouchEvent") && superficie != null && escala() < 1) {
+                          android.view.MotionEvent t = android.view.MotionEvent.obtain((android.view.MotionEvent) args[0]);
+                          int[] o = new int[2];
+                          superficie.getLocationInWindow(o);
+                          android.graphics.Matrix mm = new android.graphics.Matrix();
+                          mm.setScale(escala(), escala(), o[0], o[1]);
+                          t.transform(mm);
+                          return m.invoke(orig, t);
+                      }
+                      ''' + a)
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, '{"Inicio", "Shaders", "Ajustes"}', '{"Inicio", "Efectos", "Ajustes"}')
-          cambiar(j, 'panel(paginas[1], "EFECTOS")', 'panel(paginas[1], "OPCIONES")')
-          cambiar(j, '"BLOOM"', '"BRILLO"')
-          cambiar(j, 'ESTADO DE SHADERS', 'ESTADO DE LOS EFECTOS')
-          cambiar(j, 'Lanzador de shaders · 2.2', 'Lanzador de efectos · 2.3')
-          cambiar('app/build.gradle', 'versionCode 22', 'versionCode 23')
-          cambiar('app/build.gradle', "'2.2'", "'2.3'")
+          a = 'barra(paginas[1], "BRILLO", "bloom", 40);'
+          cambiar(j, a, a + '\n        barra(paginas[1], "RESOLUCIÓN DEL JUEGO", "res", 100);')
+          cambiar(j, 'b.setMax(100);', 'b.setMax(100);\n        b.setMin(clave.equals("res") ? 50 : 0);')
+          cambiar(j, 'de efectos · 2.3', 'de efectos · 2.4')
+          cambiar('app/build.gradle', 'versionCode 23', 'versionCode 24')
+          cambiar('app/build.gradle', "'2.3'", "'2.4'")
           PY
-          python3 o2.py
+          python3 r2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

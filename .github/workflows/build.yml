@@ -13,43 +13,145 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          if [ ! -f llave.jks ]; then
-            keytool -genkeypair -keystore llave.jks -storepass cubeshade -keypass cubeshade -alias cs -keyalg RSA -keysize 2048 -validity 10000 -dname CN=CubeShade
-            git config user.name CubeShade
-            git config user.email cubeshade@users.noreply.github.com
-            git add llave.jks
-            git commit -m "Clave fija de CubeShade"
-            git push
-          fi
-      - run: |
-          cat > k1.py <<'PY'
+          cat > p1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'q2.py'
+          marca = 'python3 ' + 'k1.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.7')
+              raise SystemExit('No encuentro la 2.8')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('k1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('p1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 k1.py
-          bash -e k1.sh
-          cat >> app/build.gradle <<'E'
-          android {
-              signingConfigs {
-                  debug {
-                      storeFile rootProject.file('llave.jks')
-                      storePassword 'cubeshade'
-                      keyAlias 'cs'
-                      keyPassword 'cubeshade'
-                  }
+          python3 p1.py
+          bash -e p1.sh
+          cat > p2.py <<'PY'
+          def cambiar(p, a, b):
+              s = open(p).read()
+              assert a in s, a
+              open(p, 'w').write(s.replace(a, b))
+          c = 'app/src/main/cpp/cs.c'
+          capa = r'''static void capa(void) {
+              static void** lista;
+              static GLuint pr, bf;
+              static float antes[3], angulo;
+              static double t0;
+              if (!(modo & 65536)) return;
+              if (!lista) {
+                  void* h = dlopen("libclassicube.so", RTLD_NOLOAD | RTLD_NOW);
+                  if (h) lista = (void**)dlsym(h, "Entities");
               }
+              if (!lista || !lista[255]) return;
+              const float* e = (const float*)((const char*)lista[255] + sizeof(void*));
+              float x = e[0], y = e[1], z = e[2], giro = e[6] * 0.01745329f;
+              double t = ahora(), dt = t - t0;
+              t0 = t;
+              float v = 0;
+              if (dt > 0.001 && dt < 0.5) v = hypotf(x - antes[0], z - antes[2]) / dt;
+              if (v > 20) v = 0;
+              antes[0] = x; antes[1] = y; antes[2] = z;
+              float meta = 0.1f + fminf(v * 0.22f, 1.1f);
+              angulo += (meta - angulo) * (float)fmin(1.0, dt * 8.0);
+              if (mundo[3] * x + mundo[7] * (y + 1.5f) + mundo[11] * z + mundo[15] < 1.5f) return;
+              float ax = -sinf(giro), az = cosf(giro), dx = cosf(giro), dz = sinf(giro);
+              float puntos[14 * 4];
+              float cy = y + 1.47f, atras = 0.16f;
+              for (int i = 0; i < 7; i++) {
+                  for (int l = 0; l < 2; l++) {
+                      float* q = puntos + (i * 2 + l) * 4;
+                      float lado = l ? 0.3f : -0.3f;
+                      q[0] = x + ax * atras + dx * lado;
+                      q[1] = cy;
+                      q[2] = z + az * atras + dz * lado;
+                      q[3] = i / 6.0f + l * 2.0f;
+                  }
+                  float a = angulo * (0.6f + 0.4f * i / 6.0f) + sinf((float)fmod(t, 64.0) * 9.0f - i * 0.8f) * 0.07f * fminf(v / 4.0f, 1.0f) * i / 6.0f;
+                  cy -= cosf(a) * 0.16f;
+                  atras += sinf(a) * 0.16f;
+              }
+              if (!pr) {
+                  const char* vs = "attribute vec4 p;uniform mat4 m;varying vec2 v;"
+                      "void main(){float u=step(1.5,p.w);v=vec2(u,p.w-2.0*u);gl_Position=m*vec4(p.xyz,1.0);}";
+                  const char* fs = "precision mediump float;varying vec2 v;uniform float luz;"
+                      "void main(){vec2 p=floor(vec2(22.0+v.x*64.0,4.0+v.y*100.0)/4.0)*4.0+2.0;"
+                      "float d=abs(p.x-54.0);float b=p.y+d*0.577;"
+                      "vec3 c=vec3(0.08,0.13,0.24);"
+                      "if(d/26.0+abs(p.y-39.0)/15.0<=1.0)c=vec3(1.0,0.82,0.4);"
+                      "else if(d<=26.0&&b>=54.0&&b<=84.0)c=p.x<54.0?vec3(0.23,0.53,1.0):vec3(0.51,0.22,0.93);"
+                      "if(v.x<0.05||v.x>0.95||v.y>0.96)c=vec3(0.18,0.64,0.35);"
+                      "gl_FragColor=vec4(c*luz*(1.0-0.2*v.y),1.0);}";
+                  GLuint a = glCreateShader(GL_VERTEX_SHADER), b = glCreateShader(GL_FRAGMENT_SHADER);
+                  glShaderSource(a, 1, &vs, 0); glCompileShader(a);
+                  glShaderSource(b, 1, &fs, 0); glCompileShader(b);
+                  pr = glCreateProgram();
+                  glAttachShader(pr, a); glAttachShader(pr, b);
+                  glBindAttribLocation(pr, 0, "p");
+                  glLinkProgram(pr);
+                  glGenBuffers(1, &bf);
+              }
+              GLint prog, buf, on, tam, paso, tipo, norm, abuf, func;
+              GLboolean escribe;
+              void* ptr;
+              glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
+              glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buf);
+              glGetIntegerv(GL_DEPTH_FUNC, &func);
+              glGetBooleanv(GL_DEPTH_WRITEMASK, &escribe);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &on);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_SIZE, &tam);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &paso);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_TYPE, &tipo);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &norm);
+              glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &abuf);
+              glGetVertexAttribPointerv(0, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr);
+              GLboolean prof = glIsEnabled(GL_DEPTH_TEST), cara = glIsEnabled(GL_CULL_FACE), mezcla = glIsEnabled(GL_BLEND);
+              glUseProgram(pr);
+              glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE);
+              glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
+              glUniformMatrix4fv(glGetUniformLocation(pr, "m"), 1, GL_FALSE, mundo);
+              glUniform1f(glGetUniformLocation(pr, "luz"), (modo & 15) == 2 ? 0.55f : 1.0f);
+              glBindBuffer(GL_ARRAY_BUFFER, bf);
+              glBufferData(GL_ARRAY_BUFFER, sizeof puntos, puntos, GL_STREAM_DRAW);
+              glEnableVertexAttribArray(0);
+              glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, 0);
+              glDrawArrays(GL_TRIANGLE_STRIP, 0, 14);
+              glBindBuffer(GL_ARRAY_BUFFER, abuf);
+              glVertexAttribPointer(0, tam, tipo, norm, paso, ptr);
+              if (!on) glDisableVertexAttribArray(0);
+              glBindBuffer(GL_ARRAY_BUFFER, buf);
+              glDepthFunc(func); glDepthMask(escribe);
+              if (!prof) glDisable(GL_DEPTH_TEST);
+              if (cara) glEnable(GL_CULL_FACE);
+              if (mezcla) glEnable(GL_BLEND);
+              glUseProgram(prog);
           }
-          E
-          sed -i "s/versionCode 27/versionCode 28/; s/'2.7'/'2.8'/" app/build.gradle
-          sed -i 's/de efectos · 2.7/de efectos · 2.8/' app/src/main/java/com/lanzador/beta/MainActivity.java
+          '''
+          cambiar(c, 'static float hora;', 'static float matrices[64][16], mundo[16];\nstatic int mayor;\nstatic float hora;')
+          cambiar(c, 'cuadro++;', 'cuadro++;\n    if (m & GL_COLOR_BUFFER_BIT) mayor = 0;')
+          cambiar(c, 'glUniformMatrix4fv(l, n, tr, m);', 'memcpy(matrices[actual & 63], m, 64);\n    glUniformMatrix4fv(l, n, tr, m);')
+          cambiar(c, 'ultimo3d = ahora(); }', 'ultimo3d = ahora(); if (c > mayor) { mayor = c; memcpy(mundo, matrices[actual & 63], 64); } }')
+          cambiar(c, 'hubo3d = 0; hacer_bloom();', 'hubo3d = 0; capa(); hacer_bloom();')
+          cambiar(c, 'static void mi_dibujo(', capa + 'static void mi_dibujo(')
+          cambiar(c, '#include <jni.h>', '#include <jni.h>\n#include <dlfcn.h>')
+          cambiar('app/src/main/cpp/CMakeLists.txt', 'GLESv2 m)', 'GLESv2 m dl)')
+          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
+          a = 'barra(paginas[1], "INTENSIDAD"'
+          cambiar(j, a, '''Switch capa = new Switch(this);
+              capa.setText("Capa CubeShade (tercera persona)");
+              capa.setTextColor(TEXTO);
+              capa.setMinHeight(dp(48));
+              capa.setChecked(p.getInt("capa", 1) == 1);
+              capa.setOnCheckedChangeListener((v, si) -> p.edit().putInt("capa", si ? 1 : 0).commit());
+              panel(paginas[1], "PERSONAJE").addView(capa);
+              ''' + a)
+          cambiar(j, 'de efectos · 2.8', 'de efectos · 2.9')
+          a = '32768 * p.getInt("ligera", 0)'
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', a, a + ' + 65536 * p.getInt("capa", 1)')
+          cambiar('app/build.gradle', 'versionCode 28', 'versionCode 29')
+          cambiar('app/build.gradle', "'2.8'", "'2.9'")
+          PY
+          python3 p2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

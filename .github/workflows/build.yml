@@ -11,102 +11,90 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > w1.py <<'PY'
+          cat > c1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'n2.py'
+          marca = 'python3 ' + 'w2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 1.9')
+              raise SystemExit('No encuentro la 2.0')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('w1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('c1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 w1.py
-          bash -e w1.sh
-          cat > w2.py <<'PY'
+          python3 c1.py
+          bash -e c1.sh
+          cat > c2.py <<'PY'
+          p = 'app/src/main/java/com/lanzador/beta/App.java'
+          s = open(p).read()
+          a = s.index('void preguntar(')
+          b = s.index('@Override public void onCreate()')
+          nuevo = '''void preguntar(final android.app.Activity a) {
+              final float px = a.getResources().getDisplayMetrics().density;
+              final android.app.Dialog d = new android.app.Dialog(a);
+              d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+              android.widget.LinearLayout caja = new android.widget.LinearLayout(a);
+              caja.setOrientation(android.widget.LinearLayout.VERTICAL);
+              int m = (int) (20 * px);
+              caja.setPadding(m, m, m, m);
+              caja.setBackground(fondo(0xFF181D25, 0xFF2A313C, px));
+              texto(a, caja, "CubeShade", 20, 0xFF2EA35A).setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+              texto(a, caja, "¿Seguro que quieres salir del juego?", 15, 0xFFF2F4F7).setPadding(0, m / 2, 0, m);
+              android.widget.LinearLayout fila = new android.widget.LinearLayout(a);
+              caja.addView(fila);
+              String[] nombres = {"No, seguir", "Sí, salir"};
+              for (int i = 0; i < 2; i++) {
+                  final boolean salir = i == 1;
+                  android.widget.TextView t = texto(a, fila, nombres[i], 15, 0xFFF2F4F7);
+                  t.setGravity(android.view.Gravity.CENTER);
+                  t.setPadding(0, (int) (13 * px), 0, (int) (13 * px));
+                  t.setBackground(fondo(salir ? 0xFF2EA35A : 0xFF0E1116, salir ? 0xFF2EA35A : 0xFF2A313C, px));
+                  android.widget.LinearLayout.LayoutParams l = new android.widget.LinearLayout.LayoutParams(0, -2, 1);
+                  l.setMargins(m / 5, 0, m / 5, 0);
+                  t.setLayoutParams(l);
+                  t.setOnClickListener(v -> {
+                      d.dismiss();
+                      if (!salir) return;
+                      a.startActivity(new android.content.Intent(a, MainActivity.class)
+                          .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                      new android.os.Handler().postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
+                  });
+              }
+              d.setContentView(caja);
+              d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+              d.show();
+              d.getWindow().setLayout((int) (340 * px), -2);
+          }
+
+          android.graphics.drawable.GradientDrawable fondo(int color, int borde, float px) {
+              android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+              g.setColor(color);
+              g.setCornerRadius(12 * px);
+              g.setStroke((int) px, borde);
+              return g;
+          }
+
+          android.widget.TextView texto(android.app.Activity a, android.widget.LinearLayout en, String s, int tam, int color) {
+              android.widget.TextView t = new android.widget.TextView(a);
+              t.setText(s);
+              t.setTextSize(tam);
+              t.setTextColor(color);
+              en.addView(t);
+              return t;
+          }
+
+          '''
+          open(p, 'w').write(s[:a] + nuevo + s[b:])
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          c = 'app/src/main/cpp/cs.c'
-          s = open(c).read()
-          a = s.index('if (agua[0]) {')
-          b = s.index('1.0f + 0.25f * br, br);', a)
-          b = s.index('}', b) + 1
-          lava = r'''if (agua[0]) strncat(agua,
-              "if(gl_FragColor.a>0.98&&gl_FragColor.r>0.6&&gl_FragColor.g<gl_FragColor.r*0.65"
-              "&&gl_FragColor.g>gl_FragColor.r*0.2&&gl_FragColor.b<gl_FragColor.g*0.5)"
-              "gl_FragColor.rgb/=max(cs_mul,vec3(0.2));",
-              sizeof agua - strlen(agua) - 1);'''
-          open(c, 'w').write(s[:a] + lava + s[b:])
-          cambiar(c, '"if(m==0)c*=smoothstep(0.62,0.95,dot(c,vec3(0.3,0.59,0.11)));"',
-              r'''"if(m==0){float lv=step(0.6,c.r)*step(c.g,c.r*0.65)*step(c.r*0.2,c.g)*step(c.b,c.g*0.5);"
-              "c*=max(smoothstep(0.62,0.95,dot(c,vec3(0.3,0.59,0.11))),lv*0.7);}"''')
-          extra = r'''static double ultimo3d;
-          static double ahora(void) {
-              struct timespec t;
-              clock_gettime(CLOCK_MONOTONIC, &t);
-              return t.tv_sec + t.tv_nsec / 1e9;
-          }
-          static void mi_color(GLint l, GLfloat r, GLfloat g, GLfloat b) {
-              if ((modo & 15) && (modo & 16) && r < 0.04f && g < 0.04f && b > 0.15f && b < 0.25f) {
-                  r = 0.04f; g = 0.22f; b = 0.42f;
-              }
-              glUniform3f(l, r, g, b);
-          }
-          JNIEXPORT jboolean JNICALL Java_com_lanzador_beta_App_enMenu(JNIEnv* e, jclass c) {
-              return ahora() - ultimo3d > 1.0;
-          }
-          '''
-          cambiar(c, 'static void mi_dibujo(', extra + 'static void mi_dibujo(')
-          cambiar(c, 'hubo3d = 1;', '{ hubo3d = 1; ultimo3d = ahora(); }')
-          a = 'if (!strcmp(nom, "glUniformMatrix4fv")) f = (void*)mi_matriz;'
-          cambiar(c, a, a + ' if (!strcmp(nom, "glUniform3f")) f = (void*)mi_color;')
-          j = 'app/src/main/java/com/lanzador/beta/App.java'
-          atras = '''static native boolean enMenu();
-
-          void atras(final android.app.Activity a) {
-              final android.view.Window.Callback orig = a.getWindow().getCallback();
-              if (orig == null || java.lang.reflect.Proxy.isProxyClass(orig.getClass())) return;
-              Object proxy = java.lang.reflect.Proxy.newProxyInstance(App.class.getClassLoader(),
-                  new Class<?>[]{android.view.Window.Callback.class}, (x, m, args) -> {
-                      if (m.getName().equals("dispatchKeyEvent")) {
-                          android.view.KeyEvent k = (android.view.KeyEvent) args[0];
-                          boolean menu = false;
-                          try { menu = enMenu(); } catch (Throwable e) {}
-                          if (menu && k.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK) {
-                              if (k.getAction() == android.view.KeyEvent.ACTION_UP) preguntar(a);
-                              return true;
-                          }
-                      }
-                      return m.invoke(orig, args);
-                  });
-              a.getWindow().setCallback((android.view.Window.Callback) proxy);
-          }
-
-          void preguntar(final android.app.Activity a) {
-              new android.app.AlertDialog.Builder(a)
-                  .setMessage("¿Seguro que quieres salir del juego?")
-                  .setNegativeButton("No", null)
-                  .setPositiveButton("Sí", (d, w) -> {
-                      a.startActivity(new android.content.Intent(a, MainActivity.class)
-                          .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
-                      new android.os.Handler().postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
-                  }).show();
-          }
-
-          '''
-          m = '@Override public void onCreate()'
-          cambiar(j, m, atras + m)
-          cambiar(j, 'public void onActivityResumed(android.app.Activity a) { a.setRequestedOrientation(giro); }',
-              'public void onActivityResumed(android.app.Activity a) { a.setRequestedOrientation(giro); atras(a); }')
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 1.9', 'de shaders · 2.0')
-          cambiar('app/build.gradle', 'versionCode 19', 'versionCode 20')
-          cambiar('app/build.gradle', "'1.9'", "'2.0'")
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de shaders · 2.0', 'de shaders · 2.1')
+          cambiar('app/build.gradle', 'versionCode 20', 'versionCode 21')
+          cambiar('app/build.gradle', "'2.0'", "'2.1'")
           PY
-          python3 w2.py
+          python3 c2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

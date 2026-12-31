@@ -11,40 +11,75 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > d1.py <<'PY'
+          cat > q1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'g2.py'
+          marca = 'python3 ' + 'd2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.5')
+              raise SystemExit('No encuentro la 2.6')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('d1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('q1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 d1.py
-          bash -e d1.sh
-          cat > d2.py <<'PY'
-          p = 'app/src/main/cpp/cs.c'
-          s = open(p).read()
-          a = s.index('"mediump float h=cs_s((cs_p.x+cs_p.z)*0.11')
-          fin = 'h*h*h*h;}");'
-          b = s.index(fin, a) + len(fin)
-          nuevo = r'''"gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(0.2,0.55,0.95),0.35);"
-          "mediump float cerca=clamp((24.0-1.0/gl_FragCoord.w)/8.0,0.0,1.0);"
-          "if(cerca>0.0){mediump float h=cs_s((cs_p.x+cs_p.z)*0.11+cs_t*0.125);"
-          "gl_FragColor.rgb+=vec3(0.08)*h*h*h*h*cerca;}}");'''
-          open(p, 'w').write(s[:a] + nuevo + s[b:])
+          python3 q1.py
+          bash -e q1.sh
+          cat > q2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de efectos · 2.5', 'de efectos · 2.6')
-          cambiar('app/build.gradle', 'versionCode 25', 'versionCode 26')
-          cambiar('app/build.gradle', "'2.5'", "'2.6'")
+          c = 'app/src/main/cpp/cs.c'
+          s = open(c).read()
+          a = s.index('static void mi_uso(')
+          b = s.index('\n}', a) + 2
+          nuevo = r'''static float hora;
+          static unsigned cuadro, enviado[64];
+          static GLuint vistos[64];
+          static GLint lugares[64];
+          static void mi_limpiar(GLbitfield m) {
+              struct timespec t;
+              clock_gettime(CLOCK_MONOTONIC, &t);
+              hora = (float)fmod(t.tv_sec + t.tv_nsec / 1e9, 64.0);
+              cuadro++;
+              glClear(m);
+          }
+          static void mi_uso(GLuint p) {
+              glUseProgram(p);
+              actual = p;
+              if (!p) { reloj = -1; return; }
+              int i = p & 63;
+              if (vistos[i] != p) {
+                  vistos[i] = p;
+                  lugares[i] = glGetUniformLocation(p, "cs_t");
+                  enviado[i] = cuadro - 1;
+              }
+              reloj = lugares[i];
+          }'''
+          s = s[:a] + nuevo + s[b:]
+          a = s.index('if (reloj >= 0) {')
+          b = s.index('if (persp[actual & 63])', a)
+          s = s[:a] + '''if (reloj >= 0 && enviado[actual & 63] != cuadro) {
+                  enviado[actual & 63] = cuadro;
+                  glUniform1f(reloj, hora);
+              }
+              ''' + s[b:]
+          open(c, 'w').write(s)
+          a = 'glGetShaderiv(s, GL_SHADER_TYPE, &tipo);'
+          cambiar(c, a, a + ' memset(vistos, 0, sizeof vistos);')
+          a = 'if (!strcmp(nom, "glUniform3f")) f = (void*)mi_color;'
+          cambiar(c, a, a + ' if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;')
+          cambiar(c, 'i <= 2; i++) {', 'i <= 1; i++) {')
+          cambiar(c, '(float)i / w', '1.6f * i / w')
+          cambiar(c, '(float)i / h', '1.6f * i / h')
+          cambiar(c, 'in_uv.y<0.0898427){', 'in_uv.y<0.0898427&&gl_Position.w<24.0){')
+          cambiar(c, '*0.045,0.0);}', '*0.045,0.0)*clamp((24.0-gl_Position.w)/8.0,0.0,1.0);}')
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de efectos · 2.6', 'de efectos · 2.7')
+          cambiar('app/build.gradle', 'versionCode 26', 'versionCode 27')
+          cambiar('app/build.gradle', "'2.6'", "'2.7'")
           PY
-          python3 d2.py
+          python3 q2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

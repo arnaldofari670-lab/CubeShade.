@@ -13,61 +13,101 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v41c.py <<'PY'
+          cat > v42a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          hs = sp.check_output(['git','log','--format=%H','--',ruta], text=True).split()
-          def buscar():
-              for n in ('v39b.py', 'v38b.py'):
-                  for h in hs:
-                      y = sp.check_output(['git','show',h+':'+ruta], text=True)
-                      if 'python3 ' + n in y: return y
-              raise SystemExit('No encuentro la 3.9 ni la 3.8')
-          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', buscar(), re.S)
-          open('v41c.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          marca = 'python3 ' + 'v41d.py'
+          for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
+              y = sp.check_output(['git','show',h+':'+ruta], text=True)
+              if marca in y: break
+          else:
+              raise SystemExit('No encuentro la 4.1')
+          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
+          open('v42a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v41c.py
-          bash -e v41c.sh
-          cat > v41d.py <<'PY'
+          python3 v42a.py
+          bash -e v42a.sh
+          cat > v42b.py <<'PY'
           import re
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
-              open(p, 'w').write(s.replace(a, b))
+              open(p, 'w').write(s.replace(a, b, 1))
           c = 'app/src/main/cpp/cs.c'
-          a = '(modo >> 7) & 127, hc);'
-          cambiar(c, a, a + r'''
-              if ((modo & 2097152) && !strstr(src, "in_uv") && strstr(src, "out_col")) {
-                  char* u = strrchr(out, '}');
-                  if (u) snprintf(u, sizeof out - (u - out),
-                      "if(abs(mvp[0][3])+abs(mvp[1][3])+abs(mvp[2][3])>0.5&&in_col.a<0.6&&dot(in_col.rgb,vec3(1.0))<0.1)"
-                      "out_col=vec4(0.5+0.5*cos(cs_t*1.5707963+(in_pos.x+in_pos.y+in_pos.z)*2.5-vec3(0.0,2.0943951,4.1887902)),1.0);\n}");
-              }''')
-          s = open(c).read()
-          i = s.rindex('snprintf(out', 0, s.index('CABEZA "%s%s cs_p'))
-          borde = r'''if ((modo & 2097152) && !strstr(src, "in_uv") && strstr(src, "out_col")) hd = "uniform CSP float cs_t;\n";
-          '''
-          open(c, 'w').write(s[:i] + borde + s[i:])
+          cambiar(c, 'static GLint lugares[64];', 'static GLint lugares[64];\nstatic char liso[64];')
+          a = 'lugares[i] = glGetUniformLocation(p, "cs_t");'
+          cambiar(c, a, a + '\n        liso[i] = glGetAttribLocation(p, "in_uv") < 0;')
+          a = 'glDrawElements(m, c, tipo, i);'
+          cambiar(c, a, '''if ((modo & 2097152) && (modo & 15) && c <= 300 && persp[actual & 63] && liso[actual & 63]) {
+                  GLint v[4];
+                  glGetIntegerv(GL_VIEWPORT, v);
+                  int g = v[3] > 600 ? 2 : 1;
+                  int dx[4] = {g, -g, 0, 0}, dy[4] = {0, 0, g, -g};
+                  for (int n = 0; n < 4; n++) {
+                      glViewport(v[0] + dx[n], v[1] + dy[n], v[2], v[3]);
+                      glDrawElements(m, c, tipo, i);
+                  }
+                  glViewport(v[0], v[1], v[2], v[3]);
+              }
+              ''' + a)
+          a = 'glUniform3fv(glGetUniformLocation(pr, "fondo"), 1, fo);'
+          cambiar(c, a, '''if (color == 5) { fo[0] = 0.55f; fo[1] = 0.4f; fo[2] = 0.05f; bo[0] = 1.0f; bo[1] = 0.9f; bo[2] = 0.5f; }
+              if (color == 6) { fo[0] = 0.2f; fo[1] = 0.08f; fo[2] = 0.35f; bo[0] = 0.7f; bo[1] = 0.45f; bo[2] = 1.0f; }
+              if (color == 7) { fo[0] = 0.04f; fo[1] = 0.3f; fo[2] = 0.28f; bo[0] = 0.3f; bo[1] = 0.95f; bo[2] = 0.8f; }
+              ''' + a)
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, 'efectos.addView(opaca);', '''efectos.addView(opaca);
-              Switch contorno = new Switch(this);
-              contorno.setText("Contorno de bloques RGB");
-              contorno.setTextColor(TEXTO);
-              contorno.setMinHeight(dp(48));
-              contorno.setChecked(p.getInt("contorno", 1) == 1);
-              contorno.setOnCheckedChangeListener((v, si) -> p.edit().putInt("contorno", si ? 1 : 0).commit());
-              efectos.addView(contorno);''')
-          a = '262144 * p.getInt("colorcapa", 0)'
-          cambiar('app/src/main/java/com/lanzador/beta/App.java', a, a + ' + 2097152 * p.getInt("contorno", 1)')
           s = open(j).read()
-          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.1', s))
+          a = s.index('LinearLayout fila')
+          b = s.index('Switch opaca')
+          selector = '''String[] colores = {"Normal", "Roja", "Blanca", "RGB", "Negra", "Dorada", "Amatista", "Menta"};
+              View[] marcos = new View[8];
+              LinearLayout fila = null;
+              for (int i = 0; i < 8; i++) {
+                  final int n = i;
+                  if (i % 4 == 0) {
+                      fila = new LinearLayout(this);
+                      per.addView(fila);
+                  }
+                  LinearLayout col = columna();
+                  col.setPadding(dp(4), dp(8), dp(4), dp(8));
+                  col.addView(new VistaCapa(this, i), new LinearLayout.LayoutParams(-1, dp(92)));
+                  letra(col, colores[i], 12, TEXTO).setGravity(Gravity.CENTER);
+                  fila.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                  marcos[i] = col;
+                  col.setOnClickListener(v -> {
+                      p.edit().putInt("colorcapa", n).commit();
+                      for (int k = 0; k < 8; k++) marcos[k].setBackground(k == n ? caja(SUAVE, VERDE) : null);
+                  });
+              }
+              marcos[p.getInt("colorcapa", 0)].setBackground(caja(SUAVE, VERDE));
+              '''
+          s = s[:a] + selector + s[b:]
+          a = s.index('int fondo = tipo == 1')
+          b = s.index('pincel.setColor(borde);', a)
+          tintas = '''int[] fondos = {0xFF14213D, 0xFF730F14, 0xFFEBEDF2, 0, 0xFF050505, 0xFF8C660D, 0xFF331459, 0xFF0A4D47};
+              int[] bordes = {0xFF2EA35A, 0xFFFFD166, 0xFF3A86FF, 0, 0, 0xFFFFE680, 0xFFB373FF, 0xFF4DF2CC};
+              int fondo = tipo == 3 ? rgb(0.4) : fondos[tipo];
+              int borde = tipo == 3 || tipo == 4 ? rgb(1) : bordes[tipo];
+              '''
+          s = s[:a] + tintas + s[b:]
+          s = s.replace('if (tipo >= 3) postInvalidateDelayed(80);', 'if (tipo == 3 || tipo == 4) postInvalidateDelayed(80);')
+          s = re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.2', s)
+          open(j, 'w').write(s)
+          cambiar(j, '0xFF7A6850, 0xFFF3E2C4}};', '''0xFF7A6850, 0xFFF3E2C4},
+                  {0xFF140A14, 0xFF261328, 0xFF47264B, 0xFFA23EA8, 0xFFFDEFFD, 0xFFB693B8, 0xFF47184A},
+                  {0xFF0D1207, 0xFF18210D, 0xFF2F4019, 0xFF6C9E12, 0xFFF7FFE9, 0xFF9FB380, 0xFF2D4208},
+                  {0xFF170E0D, 0xFF2A1A18, 0xFF4C2F2B, 0xFFE8655A, 0xFFFFF2F0, 0xFFC09C97, 0xFF54231E},
+                  {0xFF121314, 0xFF1D1F21, 0xFF35383C, 0xFF6B7682, 0xFFF1F2F3, 0xFF969BA1, 0xFF30353B},
+                  {0xFFFFF0F5, 0xFFFFFFFF, 0xFFF5C9DA, 0xFFD6457F, 0xFF3A1423, 0xFF8C5F70, 0xFFFFDCE9},
+                  {0xFFF4F0FF, 0xFFFFFFFF, 0xFFD8CCF5, 0xFF7450D1, 0xFF201538, 0xFF6C5F8A, 0xFFE7DEFF}};''')
+          cambiar(j, '"Cielo", "Arena"}', '"Cielo", "Arena", "Uva", "Lima", "Coral", "Grafito", "Sakura", "Lavanda"}')
           g = 'app/build.gradle'
-          s = re.sub(r'versionCode \d+', 'versionCode 41', open(g).read())
-          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.1'", s))
+          s = re.sub(r'versionCode \d+', 'versionCode 42', open(g).read())
+          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.2'", s))
           PY
-          python3 v41d.py
+          python3 v42b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-4.1, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-4.2, path: app/build/outputs/apk/debug/app-debug.apk }

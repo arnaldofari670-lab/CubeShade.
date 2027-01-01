@@ -13,72 +13,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > s1.py <<'PY'
+          cat > t1.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'p2.py'
+          marca = 'python3 ' + 's2.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 2.9')
+              raise SystemExit('No encuentro la 3.0')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('s1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('t1.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 s1.py
-          bash -e s1.sh
-          cat > s2.py <<'PY'
+          python3 t1.py
+          bash -e t1.sh
+          cat > t2.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           c = 'app/src/main/cpp/cs.c'
-          nota = r'''static char libjuego[512];
-          static void nota(const char* texto) {
-              static double antes;
-              double t = ahora();
-              if (t - antes < 1.0) return;
-              antes = t;
-              char f[600];
-              snprintf(f, sizeof f, "%s.capa", ruta);
-              FILE* a = fopen(f, "w");
-              if (a) { fputs(texto, a); fclose(a); }
-          }
-          '''
-          cambiar(c, 'static void capa(void) {', nota + 'static void capa(void) {')
-          s = open(c).read()
-          a = s.index('if (!lista) {', s.index('static void capa(void) {'))
-          b = s.index('const float* e = (const float*)', a)
-          buscar = '''if (!lista) {
-                  void* h = dlopen(libjuego, RTLD_NOW);
-                  if (h) lista = (void**)dlsym(h, "Entities");
+          a = 'float cy = y + 1.47f, atras = 0.16f;'
+          cambiar(c, a, r'''static int anim;
+              if (!anim) for (int i = 10; i < 80; i++) {
+                  float w = e[i + 3], sw = e[i + 4];
+                  if (sw > 0.1f && sw <= 1.01f && fabsf(w) < 1e6f
+                      && fabsf(e[i] - cosf(w) * sw * 0.15625f) < 0.0005f
+                      && fabsf(e[i + 2] - fabsf(cosf(w)) * sw * 0.25f) < 0.0005f) { anim = i; break; }
               }
-              if (!lista) lista = (void**)dlsym(RTLD_DEFAULT, "Entities");
-              if (!lista) { nota("Capa: el juego no comparte los datos del personaje"); return; }
-              if (!lista[255]) { nota("Capa: todavia no hay personaje"); return; }
-              '''
-          open(c, 'w').write(s[:a] + buscar + s[b:])
-          cambiar(c, 'mundo[15] < 1.5f) return;', 'mundo[15] < 1.5f) { nota("Capa: camara en primera persona"); return; }')
-          cambiar(c, 'glDrawArrays(GL_TRIANGLE_STRIP, 0, 14);', 'glDrawArrays(GL_TRIANGLE_STRIP, 0, 14);\n    char msj[160];\n    snprintf(msj, sizeof msj, "Capa dibujada en %.0f %.0f %.0f (error %u)", x, y, z, (unsigned)glGetError());\n    nota(msj);')
-          a = 'ElfW(Addr) base = info->dlpi_addr;'
-          cambiar(c, a, 'snprintf(libjuego, sizeof libjuego, "%s", info->dlpi_name);\n    ' + a)
+              float sube = anim ? e[anim + 2] : 0.0f;
+              float minimo = anim ? fminf(e[anim + 4], 1.0f) * 0.95f : 0.0f;
+              float cy = y + 1.47f + sube, atras = 0.16f;''')
+          a = 'cy -= cosf(a) * 0.16f;'
+          cambiar(c, a, 'a = fmaxf(a, minimo * (0.75f + 0.25f * i / 6.0f));\n        ' + a)
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          a = 'new File(getFilesDir(), "shaders.txt").delete();'
-          cambiar(j, a, a + '\n            new File(getFilesDir(), "shaders.txt.capa").delete();')
-          a = 'estado.setText(info);'
-          cambiar(j, a, a + '''
-              try {
-                  estado.append("\\n" + new String(Files.readAllBytes(new File(getFilesDir(), "shaders.txt.capa").toPath())));
-              } catch (IOException e) {
-                  estado.append("\\nCapa: sin datos");
-              }''')
-          cambiar(j, 'de efectos · 2.9', 'de efectos · 3.0')
-          cambiar('app/build.gradle', 'versionCode 29', 'versionCode 30')
-          cambiar('app/build.gradle', "'2.9'", "'3.0'")
+          cambiar(j, 'p.getString("info",', 'getSharedPreferences("cs", 4).getString("info",')
+          cambiar(j, 'de efectos · 3.0', 'de efectos · 3.1')
+          cambiar('app/build.gradle', 'versionCode 30', 'versionCode 31')
+          cambiar('app/build.gradle', "'3.0'", "'3.1'")
           PY
-          python3 s2.py
+          python3 t2.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-3.0, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-3.1, path: app/build/outputs/apk/debug/app-debug.apk }

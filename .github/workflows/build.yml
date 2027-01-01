@@ -13,65 +13,48 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v33a.py <<'PY'
+          cat > v34a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'u2.py'
+          marca = 'python3 ' + 'v33b.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 3.2')
+              raise SystemExit('No encuentro la 3.3')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v33a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v34a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v33a.py
-          bash -e v33a.sh
-          cat > v33b.py <<'PY'
+          python3 v34a.py
+          bash -e v34a.sh
+          cat > v34b.py <<'PY'
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
-          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, '"BRILLO"', '"BLOOM"')
-          cambiar(j, 'tabs[0].performClick();', 'tabs[0].performClick();\n        if (version == null) falta();')
-          cambiar(j, 'int dp(int v)', '''void falta() {
-              final Dialog d = new Dialog(this);
-              d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-              LinearLayout l = columna();
-              l.setPadding(dp(20), dp(20), dp(20), dp(20));
-              l.setBackground(caja(PANEL, VERDE));
-              letra(l, "Falta ClassiCube", 20, VERDE).setTypeface(Typeface.DEFAULT_BOLD);
-              letra(l, "Instala ClassiCube desde su página oficial y vuelve a abrir CubeShade.", 15, TEXTO).setPadding(0, dp(10), 0, dp(18));
-              TextView ir = letra(l, "Ir a classicube.net", 16, TEXTO);
-              ir.setGravity(Gravity.CENTER);
-              ir.setPadding(0, dp(13), 0, dp(13));
-              ir.setBackground(caja(VERDE, VERDE));
-              ir.setOnClickListener(v -> {
-                  d.dismiss();
-                  try {
-                      startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.classicube.net")));
-                  } catch (Exception e) {
-                      Toast.makeText(this, "No se pudo abrir el navegador", Toast.LENGTH_LONG).show();
-                  }
-              });
-              d.setContentView(l);
-              d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-              d.show();
-              d.getWindow().setLayout(dp(320), -2);
+          c = 'app/src/main/cpp/cs.c'
+          nuevo = r'''static unsigned generacion;
+          static EGLContext mi_contexto(EGLDisplay d, EGLConfig cf, EGLContext otro, const EGLint* at) {
+              generacion++;
+              return eglCreateContext(d, cf, otro, at);
           }
-
-          int dp(int v)''')
-          cambiar(j, 'de efectos · 3.2', 'de efectos · 3.3')
-          a = 'app/src/main/java/com/lanzador/beta/App.java'
-          cambiar(a, 'p.edit().putString("info", e.toString()).commit();', 'p.edit().putString("info", "No se pudo preparar el juego. Reinstala ClassiCube y vuelve a intentarlo.\\nDetalle técnico: " + e).commit();')
-          cambiar(a, '"Enganche puesto" : "No se pudo enganchar"', '"Efectos listos" : "No se pudieron activar los efectos"')
-          cambiar('app/build.gradle', 'versionCode 32', 'versionCode 33')
-          cambiar('app/build.gradle', "'3.2'", "'3.3'")
+          '''
+          cambiar(c, 'static int hubo3d;', nuevo + 'static int hubo3d;')
+          a = 'if (k <= 0 || !(modo & 15)) return;'
+          cambiar(c, a, a + '\n    static unsigned gb;\n    if (gb != generacion) { gb = generacion; pb = 0; }')
+          a = 'if (!(modo & 65536)) return;'
+          cambiar(c, a, a + '\n    static unsigned gc;\n    if (gc != generacion) { gc = generacion; pr = 0; }')
+          a = 'if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;'
+          cambiar(c, a, a + ' if (!strcmp(nom, "eglCreateContext")) f = (void*)mi_contexto;')
+          cambiar(c, '#include <dlfcn.h>', '#include <dlfcn.h>\n#include <EGL/egl.h>')
+          cambiar('app/src/main/cpp/CMakeLists.txt', 'GLESv2 m dl)', 'GLESv2 EGL m dl)')
+          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de efectos · 3.3', 'de efectos · 3.4')
+          cambiar('app/build.gradle', 'versionCode 33', 'versionCode 34')
+          cambiar('app/build.gradle', "'3.3'", "'3.4'")
           PY
-          python3 v33b.py
+          python3 v34b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-3.3, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-3.4, path: app/build/outputs/apk/debug/app-debug.apk }

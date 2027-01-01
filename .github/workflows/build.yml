@@ -13,64 +13,49 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v38a.py <<'PY'
+          cat > v39a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v37b.py'
+          marca = 'python3 ' + 'v38b.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 3.7')
+              raise SystemExit('No encuentro la 3.8')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v38a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v39a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v38a.py
-          bash -e v38a.sh
-          cat > v38b.py <<'PY'
+          python3 v39a.py
+          bash -e v39a.sh
+          cat > v39b.py <<'PY'
           import re
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, '0xFF1E3A2A', 'SUAVE')
-          cambiar(j, 'static final int FONDO', 'static int SUAVE = 0xFF1E3A2A;\n    static int pestana = 0;\n    static int FONDO')
-          cambiar(j, 'p = getSharedPreferences("cs", 0);', '''p = getSharedPreferences("cs", 0);
-              int[][] temas = {
-                  {0xFF0E1116, 0xFF181D25, 0xFF2A313C, 0xFF2EA35A, 0xFFF2F4F7, 0xFF8B95A5, 0xFF1E3A2A},
-                  {0xFF07131F, 0xFF0F2335, 0xFF1E3D57, 0xFF1C8ED6, 0xFFF0F8FF, 0xFF86A5BF, 0xFF123A57},
-                  {0xFF120D1C, 0xFF201730, 0xFF3A2B55, 0xFF8B5CF6, 0xFFF5F0FF, 0xFFA495BD, 0xFF33215A},
-                  {0xFF170D0A, 0xFF2A1712, 0xFF4A281D, 0xFFE8622C, 0xFFFFF4EE, 0xFFBD998A, 0xFF52240F},
-                  {0xFFF2F4F7, 0xFFFFFFFF, 0xFFD5DAE1, 0xFF1F8F4C, 0xFF14181F, 0xFF5D6675, 0xFFD8F1E2}};
-              int[] t = temas[p.getInt("tema", 0) % 5];
-              FONDO = t[0]; PANEL = t[1]; BORDE = t[2]; VERDE = t[3]; TEXTO = t[4]; GRIS = t[5]; SUAVE = t[6];''')
-          a = 'Button jugar = new Button(this);'
-          cambiar(j, a, '''String[] temasNombre = {"Bosque", "Océano", "Amatista", "Fuego", "Claro"};
-              TextView boton = letra(panel(paginas[2], "TEMA DEL LANZADOR"),
-                  temasNombre[p.getInt("tema", 0) % 5] + "  ·  toca para cambiar", 15, TEXTO);
-              boton.setPadding(dp(14), dp(14), dp(14), dp(14));
-              boton.setBackground(caja(SUAVE, VERDE));
-              boton.setOnClickListener(v -> {
-                  p.edit().putInt("tema", (p.getInt("tema", 0) + 1) % 5).commit();
-                  pestana = 2;
-                  recreate();
-              });
-              ''' + a)
-          cambiar(j, 'tabs[0].performClick();', 'tabs[pestana].performClick();\n        pestana = 0;')
-          cambiar(j, 'jugar.setTextColor(TEXTO);', 'jugar.setTextColor(0xFFFFFFFF);')
-          cambiar(j, '"CubeShade", 26', '"CubeShade Client", 26')
-          cambiar('app/src/main/AndroidManifest.xml', 'android:label="CubeShade"', 'android:label="CubeShade Client"')
-          cambiar('app/src/main/java/com/lanzador/beta/App.java', '"CubeShade", 20', '"CubeShade Client", 20')
+          cambiar(j, '0xFF5D6675, 0xFFD8F1E2}};', '''0xFF5D6675, 0xFFD8F1E2},
+                  {0xFF1A0D14, 0xFF2C1622, 0xFF4D2639, 0xFFE0508F, 0xFFFFF0F6, 0xFFC096AA, 0xFF55203A},
+                  {0xFF13100A, 0xFF241E10, 0xFF453919, 0xFFC98A0C, 0xFFFFF8E6, 0xFFB5A57C, 0xFF46350B},
+                  {0xFF081513, 0xFF102522, 0xFF1F443F, 0xFF14A38B, 0xFFEFFFFB, 0xFF8BB5AD, 0xFF10463D},
+                  {0xFF140709, 0xFF260D12, 0xFF4A1A23, 0xFFC8213A, 0xFFFFF0F1, 0xFFBA8B92, 0xFF4F1019},
+                  {0xFF000000, 0xFF0C0C0C, 0xFF262626, 0xFF4B6BFB, 0xFFFFFFFF, 0xFF8A8A8A, 0xFF151C45},
+                  {0xFFEAF5FF, 0xFFFFFFFF, 0xFFC5DDF2, 0xFF1478C9, 0xFF0D2236, 0xFF55718A, 0xFFD3EAFC},
+                  {0xFFF6EFE0, 0xFFFFFBF1, 0xFFE0D2B4, 0xFFA8631D, 0xFF2D2113, 0xFF7A6850, 0xFFF3E2C4}};''')
+          cambiar(j, '"Fuego", "Claro"}', '"Fuego", "Claro", "Rosa", "Dorado", "Menta", "Carmesí", "Medianoche", "Cielo", "Arena"}')
+          cambiar(j, '% 5', '% temas.length')
+          cambiar(j, '"CubeShade Client", 26', '"CubeShade", 26')
+          cambiar('app/src/main/AndroidManifest.xml', 'android:label="CubeShade Client"', 'android:label="CubeShade"')
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', '"CubeShade Client", 20', '"CubeShade", 20')
           s = open(j).read()
-          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 3.8', s))
+          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 3.9', s))
           g = 'app/build.gradle'
-          s = re.sub(r'versionCode \d+', 'versionCode 38', open(g).read())
-          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '3.8'", s))
+          s = re.sub(r'versionCode \d+', 'versionCode 39', open(g).read())
+          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '3.9'", s))
           PY
-          python3 v38b.py
+          python3 v39b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShadeClient-3.8, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-3.9, path: app/build/outputs/apk/debug/app-debug.apk }

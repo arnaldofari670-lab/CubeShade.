@@ -13,43 +13,59 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v41a.py <<'PY'
+          cat > v41c.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v40b.py'
-          for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
-              y = sp.check_output(['git','show',h+':'+ruta], text=True)
-              if marca in y: break
-          else:
-              raise SystemExit('No encuentro la 4.0')
-          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v41a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          hs = sp.check_output(['git','log','--format=%H','--',ruta], text=True).split()
+          def buscar():
+              for n in ('v39b.py', 'v38b.py'):
+                  for h in hs:
+                      y = sp.check_output(['git','show',h+':'+ruta], text=True)
+                      if 'python3 ' + n in y: return y
+              raise SystemExit('No encuentro la 3.9 ni la 3.8')
+          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', buscar(), re.S)
+          open('v41c.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v41a.py
-          bash -e v41a.sh
-          cat > v41b.py <<'PY'
+          python3 v41c.py
+          bash -e v41c.sh
+          cat > v41d.py <<'PY'
           import re
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           c = 'app/src/main/cpp/cs.c'
-          cambiar(c, r'"out_col=vec4(0.0,0.0,0.0,0.95);\n}");',
-              r'"out_col=vec4(0.5+0.5*cos(cs_t*1.5707963+(in_pos.x+in_pos.y+in_pos.z)*2.5-vec3(0.0,2.0943951,4.1887902)),1.0);\n}");')
+          a = '(modo >> 7) & 127, hc);'
+          cambiar(c, a, a + r'''
+              if ((modo & 2097152) && !strstr(src, "in_uv") && strstr(src, "out_col")) {
+                  char* u = strrchr(out, '}');
+                  if (u) snprintf(u, sizeof out - (u - out),
+                      "if(abs(mvp[0][3])+abs(mvp[1][3])+abs(mvp[2][3])>0.5&&in_col.a<0.6&&dot(in_col.rgb,vec3(1.0))<0.1)"
+                      "out_col=vec4(0.5+0.5*cos(cs_t*1.5707963+(in_pos.x+in_pos.y+in_pos.z)*2.5-vec3(0.0,2.0943951,4.1887902)),1.0);\n}");
+              }''')
           s = open(c).read()
           i = s.rindex('snprintf(out', 0, s.index('CABEZA "%s%s cs_p'))
           borde = r'''if ((modo & 2097152) && !strstr(src, "in_uv") && strstr(src, "out_col")) hd = "uniform CSP float cs_t;\n";
           '''
           open(c, 'w').write(s[:i] + borde + s[i:])
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, '"Contorno de bloques"', '"Contorno de bloques RGB"')
+          cambiar(j, 'efectos.addView(opaca);', '''efectos.addView(opaca);
+              Switch contorno = new Switch(this);
+              contorno.setText("Contorno de bloques RGB");
+              contorno.setTextColor(TEXTO);
+              contorno.setMinHeight(dp(48));
+              contorno.setChecked(p.getInt("contorno", 1) == 1);
+              contorno.setOnCheckedChangeListener((v, si) -> p.edit().putInt("contorno", si ? 1 : 0).commit());
+              efectos.addView(contorno);''')
+          a = '262144 * p.getInt("colorcapa", 0)'
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', a, a + ' + 2097152 * p.getInt("contorno", 1)')
           s = open(j).read()
           open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.1', s))
           g = 'app/build.gradle'
           s = re.sub(r'versionCode \d+', 'versionCode 41', open(g).read())
           open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.1'", s))
           PY
-          python3 v41b.py
+          python3 v41d.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }

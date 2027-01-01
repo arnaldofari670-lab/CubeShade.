@@ -13,62 +13,130 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v35a.py <<'PY'
+          cat > v36a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
           hs = sp.check_output(['git','log','--format=%H','--',ruta], text=True).split()
           def buscar():
-              for marca in ('python3 ' + 'v34b.py', 'python3 ' + 'v33b.py'):
+              for n in ('v35b.py', 'v34b.py', 'v33b.py'):
                   for h in hs:
                       y = sp.check_output(['git','show',h+':'+ruta], text=True)
-                      if marca in y: return y
-              raise SystemExit('No encuentro la 3.4 ni la 3.3')
+                      if 'python3 ' + n in y: return y
+              raise SystemExit('No encuentro la version anterior')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', buscar(), re.S)
-          open('v35a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v36a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v35a.py
-          bash -e v35a.sh
-          cat > v35b.py <<'PY'
+          python3 v36a.py
+          bash -e v36a.sh
+          cat > v36b.py <<'PY'
           import re
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           c = 'app/src/main/cpp/cs.c'
-          if 'mi_contexto' not in open(c).read():
-              cambiar(c, 'static int hubo3d;', r'''static unsigned generacion;
-          static EGLContext mi_contexto(EGLDisplay d, EGLConfig cf, EGLContext otro, const EGLint* at) {
-              generacion++;
-              return eglCreateContext(d, cf, otro, at);
-          }
-          static int hubo3d;''')
-              for a, v in (('if (k <= 0 || !(modo & 15)) return;', 'pb'), ('if (!(modo & 65536)) return;', 'pr')):
-                  cambiar(c, a, a + '\n    static unsigned g_%s;\n    if (g_%s != generacion) { g_%s = generacion; %s = 0; }' % (v, v, v, v))
-              a = 'if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;'
-              cambiar(c, a, a + ' if (!strcmp(nom, "eglCreateContext")) f = (void*)mi_contexto;')
-              cambiar(c, '#include <dlfcn.h>', '#include <dlfcn.h>\n#include <EGL/egl.h>')
-              cambiar('app/src/main/cpp/CMakeLists.txt', 'GLESv2 m dl)', 'GLESv2 EGL m dl)')
+          opaca = r'''if ((modo & 131072) && strstr(src, "out_uv")) strncat(agua,
+              "if(1.0/gl_FragCoord.w>1.5&&gl_FragColor.a<0.98&&gl_FragColor.b>gl_FragColor.r*1.3"
+              "&&gl_FragColor.b>gl_FragColor.g*1.08)gl_FragColor.a=1.0;",
+              sizeof agua - strlen(agua) - 1);
+          '''
           s = open(c).read()
-          s, n = re.subn(r'char msj\[160\];.*?nota\(msj\);', '', s, flags=re.S)
-          assert n == 1
-          open(c, 'w').write(s)
-          cambiar(c, 'static double antes;', 'return;\n    static double antes;')
-          cambiar(c, 'if (ncand < 64 && c < 2000)', 'if ((modo & 65536) && ncand < 64 && c < 2000)')
-          cambiar(c, 'aw != v[2]', 'aw != v[2] * 8192 + v[3]')
-          cambiar(c, 'aw = v[2];', 'aw = v[2] * 8192 + v[3];\n        textura(tc);\n        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[2], v[3], 0, GL_RGB, GL_UNSIGNED_BYTE, 0);')
-          cambiar(c, 'glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[0], v[1], v[2], v[3], 0);', 'glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, v[0], v[1], v[2], v[3]);')
+          i = s.rindex('snprintf(out', 0, s.index('CABEZA "%s%s{%s'))
+          open(c, 'w').write(s[:i] + opaca + s[i:])
+          cambiar(c, 'uniform float luz;', 'uniform float luz;uniform vec3 fondo,borde;')
+          cambiar(c, 'vec3 c=vec3(0.08,0.13,0.24);', 'vec3 c=fondo;')
+          cambiar(c, 'c=vec3(0.18,0.64,0.35);', 'c=borde;')
+          a = 'glBindBuffer(GL_ARRAY_BUFFER, bf);'
+          cambiar(c, a, r'''float fo[3] = {0.08f, 0.13f, 0.24f}, bo[3] = {0.18f, 0.64f, 0.35f};
+              int color = (modo >> 18) & 3;
+              if (color == 1) { fo[0] = 0.45f; fo[1] = 0.06f; fo[2] = 0.08f; bo[0] = 1.0f; bo[1] = 0.82f; bo[2] = 0.4f; }
+              if (color == 2) { fo[0] = 0.92f; fo[1] = 0.93f; fo[2] = 0.95f; bo[0] = 0.23f; bo[1] = 0.53f; bo[2] = 1.0f; }
+              if (color == 3) for (int i = 0; i < 3; i++) {
+                  bo[i] = 0.5f + 0.5f * cosf((float)fmod(t, 4.0) * 1.5707963f - i * 2.0943951f);
+                  fo[i] = bo[i] * 0.4f;
+              }
+              glUniform3fv(glGetUniformLocation(pr, "fondo"), 1, fo);
+              glUniform3fv(glGetUniformLocation(pr, "borde"), 1, bo);
+              ''' + a)
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          cambiar(j, r'estado.append("\nCapa: sin datos");', '')
+          cambiar(j, 'panel(paginas[1], "PERSONAJE").addView(capa);', '''LinearLayout per = panel(paginas[1], "PERSONAJE");
+              per.addView(capa);
+              LinearLayout fila = new LinearLayout(this);
+              per.addView(fila);
+              String[] colores = {"Normal", "Roja", "Blanca", "RGB"};
+              View[] marcos = new View[4];
+              for (int i = 0; i < 4; i++) {
+                  final int n = i;
+                  LinearLayout col = columna();
+                  col.setPadding(dp(4), dp(8), dp(4), dp(8));
+                  col.addView(new VistaCapa(this, i), new LinearLayout.LayoutParams(-1, dp(92)));
+                  letra(col, colores[i], 12, TEXTO).setGravity(Gravity.CENTER);
+                  fila.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                  marcos[i] = col;
+                  col.setOnClickListener(v -> {
+                      p.edit().putInt("colorcapa", n).commit();
+                      for (int k = 0; k < 4; k++) marcos[k].setBackground(k == n ? caja(0xFF1E3A2A, VERDE) : null);
+                  });
+              }
+              marcos[p.getInt("colorcapa", 0)].setBackground(caja(0xFF1E3A2A, VERDE));
+              Switch opaca = new Switch(this);
+              opaca.setText("Agua opaca");
+              opaca.setTextColor(TEXTO);
+              opaca.setMinHeight(dp(48));
+              opaca.setChecked(p.getInt("opaca", 0) == 1);
+              opaca.setOnCheckedChangeListener((v, si) -> p.edit().putInt("opaca", si ? 1 : 0).commit());
+              efectos.addView(opaca);''')
+          cambiar(j, 'int dp(int v)', '''static class VistaCapa extends View {
+              final int tipo;
+              final android.graphics.Paint pincel = new android.graphics.Paint();
+
+              VistaCapa(Context c, int t) { super(c); tipo = t; }
+
+              int rgb(double fuerza) {
+                  double t = (android.os.SystemClock.uptimeMillis() % 4000) / 1000.0 * Math.PI / 2;
+                  int[] v = new int[3];
+                  for (int i = 0; i < 3; i++) v[i] = (int) (255 * fuerza * (0.5 + 0.5 * Math.cos(t - i * 2.0943951)));
+                  return android.graphics.Color.rgb(v[0], v[1], v[2]);
+              }
+
+              void forma(android.graphics.Canvas c, int color, float x, float y, float u, int[] puntos) {
+                  android.graphics.Path camino = new android.graphics.Path();
+                  camino.moveTo(x + (puntos[0] - 22) * u, y + (puntos[1] - 4) * u);
+                  for (int i = 2; i < puntos.length; i += 2)
+                      camino.lineTo(x + (puntos[i] - 22) * u, y + (puntos[i + 1] - 4) * u);
+                  camino.close();
+                  pincel.setColor(color);
+                  c.drawPath(camino, pincel);
+              }
+
+              @Override protected void onDraw(android.graphics.Canvas c) {
+                  float u = Math.min(getWidth() / 64f, getHeight() / 100f);
+                  float x = (getWidth() - 64 * u) / 2, y = 0;
+                  int fondo = tipo == 1 ? 0xFF730F14 : tipo == 2 ? 0xFFEBEDF2 : tipo == 3 ? rgb(0.4) : 0xFF14213D;
+                  int borde = tipo == 1 ? 0xFFFFD166 : tipo == 2 ? 0xFF3A86FF : tipo == 3 ? rgb(1) : 0xFF2EA35A;
+                  pincel.setColor(borde);
+                  c.drawRect(x, y, x + 64 * u, y + 100 * u, pincel);
+                  pincel.setColor(fondo);
+                  c.drawRect(x + 3 * u, y, x + 61 * u, y + 96 * u, pincel);
+                  forma(c, 0xFFFFD166, x, y, u, new int[]{54, 24, 80, 39, 54, 54, 28, 39});
+                  forma(c, 0xFF3A86FF, x, y, u, new int[]{28, 39, 54, 54, 54, 84, 28, 69});
+                  forma(c, 0xFF8338EC, x, y, u, new int[]{80, 39, 54, 54, 54, 84, 80, 69});
+                  if (tipo == 3) postInvalidateDelayed(80);
+              }
+          }
+
+          int dp(int v)''')
           s = open(j).read()
-          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 3.5', s))
-          cambiar('app/src/main/java/com/lanzador/beta/App.java', 'h.postDelayed(this, 300);', 'h.postDelayed(this, 600);')
-          p = 'app/build.gradle'
-          s = re.sub(r'versionCode \d+', 'versionCode 35', open(p).read())
-          open(p, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '3.5'", s))
+          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 3.6', s))
+          a = '65536 * p.getInt("capa", 1)'
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', a, a + ' + 131072 * p.getInt("opaca", 0) + 262144 * p.getInt("colorcapa", 0)')
+          g = 'app/build.gradle'
+          s = re.sub(r'versionCode \d+', 'versionCode 36', open(g).read())
+          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '3.6'", s))
           PY
-          python3 v35b.py
+          python3 v36b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-3.5, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-3.6, path: app/build/outputs/apk/debug/app-debug.apk }

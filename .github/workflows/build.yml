@@ -13,48 +13,62 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v34a.py <<'PY'
+          cat > v35a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v33b.py'
-          for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
-              y = sp.check_output(['git','show',h+':'+ruta], text=True)
-              if marca in y: break
-          else:
-              raise SystemExit('No encuentro la 3.3')
-          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v34a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          hs = sp.check_output(['git','log','--format=%H','--',ruta], text=True).split()
+          def buscar():
+              for marca in ('python3 ' + 'v34b.py', 'python3 ' + 'v33b.py'):
+                  for h in hs:
+                      y = sp.check_output(['git','show',h+':'+ruta], text=True)
+                      if marca in y: return y
+              raise SystemExit('No encuentro la 3.4 ni la 3.3')
+          bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', buscar(), re.S)
+          open('v35a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v34a.py
-          bash -e v34a.sh
-          cat > v34b.py <<'PY'
+          python3 v35a.py
+          bash -e v35a.sh
+          cat > v35b.py <<'PY'
+          import re
           def cambiar(p, a, b):
               s = open(p).read()
               assert a in s, a
               open(p, 'w').write(s.replace(a, b))
           c = 'app/src/main/cpp/cs.c'
-          nuevo = r'''static unsigned generacion;
+          if 'mi_contexto' not in open(c).read():
+              cambiar(c, 'static int hubo3d;', r'''static unsigned generacion;
           static EGLContext mi_contexto(EGLDisplay d, EGLConfig cf, EGLContext otro, const EGLint* at) {
               generacion++;
               return eglCreateContext(d, cf, otro, at);
           }
-          '''
-          cambiar(c, 'static int hubo3d;', nuevo + 'static int hubo3d;')
-          a = 'if (k <= 0 || !(modo & 15)) return;'
-          cambiar(c, a, a + '\n    static unsigned gb;\n    if (gb != generacion) { gb = generacion; pb = 0; }')
-          a = 'if (!(modo & 65536)) return;'
-          cambiar(c, a, a + '\n    static unsigned gc;\n    if (gc != generacion) { gc = generacion; pr = 0; }')
-          a = 'if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;'
-          cambiar(c, a, a + ' if (!strcmp(nom, "eglCreateContext")) f = (void*)mi_contexto;')
-          cambiar(c, '#include <dlfcn.h>', '#include <dlfcn.h>\n#include <EGL/egl.h>')
-          cambiar('app/src/main/cpp/CMakeLists.txt', 'GLESv2 m dl)', 'GLESv2 EGL m dl)')
-          cambiar('app/src/main/java/com/lanzador/beta/MainActivity.java', 'de efectos · 3.3', 'de efectos · 3.4')
-          cambiar('app/build.gradle', 'versionCode 33', 'versionCode 34')
-          cambiar('app/build.gradle', "'3.3'", "'3.4'")
+          static int hubo3d;''')
+              for a, v in (('if (k <= 0 || !(modo & 15)) return;', 'pb'), ('if (!(modo & 65536)) return;', 'pr')):
+                  cambiar(c, a, a + '\n    static unsigned g_%s;\n    if (g_%s != generacion) { g_%s = generacion; %s = 0; }' % (v, v, v, v))
+              a = 'if (!strcmp(nom, "glClear")) f = (void*)mi_limpiar;'
+              cambiar(c, a, a + ' if (!strcmp(nom, "eglCreateContext")) f = (void*)mi_contexto;')
+              cambiar(c, '#include <dlfcn.h>', '#include <dlfcn.h>\n#include <EGL/egl.h>')
+              cambiar('app/src/main/cpp/CMakeLists.txt', 'GLESv2 m dl)', 'GLESv2 EGL m dl)')
+          s = open(c).read()
+          s, n = re.subn(r'char msj\[160\];.*?nota\(msj\);', '', s, flags=re.S)
+          assert n == 1
+          open(c, 'w').write(s)
+          cambiar(c, 'static double antes;', 'return;\n    static double antes;')
+          cambiar(c, 'if (ncand < 64 && c < 2000)', 'if ((modo & 65536) && ncand < 64 && c < 2000)')
+          cambiar(c, 'aw != v[2]', 'aw != v[2] * 8192 + v[3]')
+          cambiar(c, 'aw = v[2];', 'aw = v[2] * 8192 + v[3];\n        textura(tc);\n        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[2], v[3], 0, GL_RGB, GL_UNSIGNED_BYTE, 0);')
+          cambiar(c, 'glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[0], v[1], v[2], v[3], 0);', 'glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, v[0], v[1], v[2], v[3]);')
+          j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
+          cambiar(j, r'estado.append("\nCapa: sin datos");', '')
+          s = open(j).read()
+          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 3.5', s))
+          cambiar('app/src/main/java/com/lanzador/beta/App.java', 'h.postDelayed(this, 300);', 'h.postDelayed(this, 600);')
+          p = 'app/build.gradle'
+          s = re.sub(r'versionCode \d+', 'versionCode 35', open(p).read())
+          open(p, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '3.5'", s))
           PY
-          python3 v34b.py
+          python3 v35b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-3.4, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-3.5, path: app/build/outputs/apk/debug/app-debug.apk }

@@ -13,158 +13,52 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v44a.py <<'PY'
+          cat > v46a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v43b.py'
+          marca = 'python3 ' + 'v45b.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 4.3')
+              raise SystemExit('No encuentro la 4.5')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v44a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v46a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v44a.py
-          bash -e v44a.sh
-          cat > v44b.py <<'PY'
+          python3 v46a.py
+          bash -e v46a.sh
+          cat > v46b.py <<'PY'
           import re
-          def cambiar(p, a, b):
-              s = open(p).read()
-              assert a in s, a
-              open(p, 'w').write(s.replace(a, b, 1))
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          a = 'estado = letra(panel(paginas[0], "ESTADO DE LOS EFECTOS"), "", 14, TEXTO);'
-          cambiar(j, a, a + '\n        skin(paginas[0]);')
-          metodos = '''void boton(LinearLayout en, String nombre, Runnable accion) {
-              TextView t = letra(en, nombre, 15, TEXTO);
-              t.setGravity(Gravity.CENTER);
-              t.setPadding(0, dp(12), 0, dp(12));
-              t.setBackground(caja(SUAVE, VERDE));
-              LinearLayout.LayoutParams m = (LinearLayout.LayoutParams) t.getLayoutParams();
-              m.width = -1;
-              m.setMargins(0, dp(6), 0, 0);
-              t.setOnClickListener(v -> accion.run());
+          def cambiar(a, b):
+              s = open(j).read()
+              assert a in s, a
+              open(j, 'w').write(s.replace(a, b, 1))
+          cambiar('float giro = 0.5f, dedo;', 'float giro = 0.5f, dedo, dedoY, inclinacion = 0.25f;')
+          cambiar('super(c); piel = b; }', 'super(c); piel = b; pincel.setFilterBitmap(false); }')
+          cambiar('return new float[]{nx, y * 0.97f - nz * 0.24f, y * 0.24f + nz * 0.97f};',
+              'float ci = (float) Math.cos(inclinacion), si = (float) Math.sin(inclinacion);\n        return new float[]{nx, y * ci - nz * si, y * si + nz * ci};')
+          cambiar('float esc = getHeight() / 38f;', 'float esc = Math.min(getHeight() / 36f, getWidth() / 20f);')
+          a = 'cara(new float[]{x0,y1,z0, x1,y1,z0, x0,y1,z1}, u + d, v, w, d, 0, 1, 0);'
+          cambiar(a, a + '\n        cara(new float[]{x0,y0,z1, x1,y0,z1, x0,y0,z0}, u + d + w, v, w, d, 0, -1, 0);')
+          cambiar('if (!tocando && ultimo > 0) giro += Math.min(t - ultimo, 100) * 0.0007f;', '')
+          cambiar('postInvalidateDelayed(50);', '')
+          cambiar('if (accion == android.view.MotionEvent.ACTION_MOVE) giro += (e.getX() - dedo) * 0.012f;',
+              '''if (accion == android.view.MotionEvent.ACTION_MOVE) {
+              giro += (e.getX() - dedo) * 0.01f;
+              inclinacion = Math.max(-1.2f, Math.min(1.2f, inclinacion + (e.getY() - dedoY) * 0.006f));
           }
-
-          void skin(LinearLayout en) {
-              LinearLayout l = panel(en, "MI SKIN (UN JUGADOR)");
-              android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(new File(getFilesDir(), "skin.png").getPath());
-              if (b != null) {
-                  ImageView v = new ImageView(this);
-                  v.setImageBitmap(frente(b));
-                  l.addView(v, new LinearLayout.LayoutParams(-1, dp(128)));
-              }
-              boton(l, "Elegir skin (PNG)", () -> {
-                  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                  i.addCategory(Intent.CATEGORY_OPENABLE);
-                  i.setType("image/png");
-                  startActivityForResult(i, 7);
-              });
-              boton(l, "Quitar mi skin", () -> {
-                  try {
-                      ponerSkin(null);
-                      new File(getFilesDir(), "skin.png").delete();
-                      avisar("Skin quitado");
-                      recreate();
-                  } catch (Exception e) { avisar("No se pudo quitar: " + e); }
-              });
-          }
-
-          void avisar(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
-
-          android.graphics.Bitmap frente(android.graphics.Bitmap b) {
-              android.graphics.Bitmap f = android.graphics.Bitmap.createBitmap(16, 32, android.graphics.Bitmap.Config.ARGB_8888);
-              android.graphics.Canvas c = new android.graphics.Canvas(f);
-              int[][] partes = {{8,8,8,8, 4,0}, {40,8,8,8, 4,0}, {20,20,8,12, 4,8}, {44,20,4,12, 0,8},
-                  {44,20,4,12, 12,8}, {4,20,4,12, 4,20}, {4,20,4,12, 8,20}};
-              for (int[] q : partes)
-                  c.drawBitmap(b, new android.graphics.Rect(q[0], q[1], q[0] + q[2], q[1] + q[3]),
-                      new android.graphics.Rect(q[4], q[5], q[4] + q[2], q[5] + q[3]), null);
-              return android.graphics.Bitmap.createScaledBitmap(f, 128, 256, false);
-          }
-
-          void copiar(File de, File a) throws IOException {
-              Files.copy(de.toPath(), a.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-          }
-
-          byte[] leer(InputStream in) throws IOException {
-              ByteArrayOutputStream o = new ByteArrayOutputStream();
-              byte[] b = new byte[8192];
-              for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
-              return o.toByteArray();
-          }
-
-          void meter(java.util.zip.ZipOutputStream z, String nombre, byte[] datos) throws IOException {
-              java.util.zip.ZipEntry e = new java.util.zip.ZipEntry(nombre);
-              java.util.zip.CRC32 crc = new java.util.zip.CRC32();
-              crc.update(datos);
-              e.setMethod(java.util.zip.ZipEntry.STORED);
-              e.setSize(datos.length);
-              e.setCompressedSize(datos.length);
-              e.setCrc(crc.getValue());
-              z.putNextEntry(e);
-              z.write(datos);
-              z.closeEntry();
-          }
-
-          int ponerSkin(byte[] png) throws IOException {
-              int cuantos = 0;
-              for (File raiz : new File[]{getExternalFilesDir(null), getFilesDir()}) {
-                  File[] lista = raiz == null ? null : new File(raiz, "texpacks").listFiles();
-                  if (lista == null) continue;
-                  for (File zip : lista) {
-                      if (!zip.getName().endsWith(".zip")) continue;
-                      File original = new File(zip.getPath() + ".orig");
-                      if (png == null) {
-                          if (original.exists()) { copiar(original, zip); original.delete(); }
-                          continue;
-                      }
-                      if (!original.exists()) copiar(zip, original);
-                      try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new FileInputStream(original));
-                           java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(new FileOutputStream(zip))) {
-                          for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; )
-                              if (!e.isDirectory() && !e.getName().equalsIgnoreCase("char.png")) meter(out, e.getName(), leer(in));
-                          meter(out, "char.png", png);
-                      }
-                      cuantos++;
-                  }
-              }
-              return cuantos;
-          }
-
-          @Override protected void onActivityResult(int codigo, int res, Intent datos) {
-              super.onActivityResult(codigo, res, datos);
-              if (codigo != 7 || res != RESULT_OK || datos == null) return;
-              try (InputStream in = getContentResolver().openInputStream(datos.getData())) {
-                  byte[] png = leer(in);
-                  android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
-                  if (b == null || b.getWidth() != 64 || (b.getHeight() != 64 && b.getHeight() != 32)) {
-                      avisar("El skin debe ser un PNG de 64x64 o 64x32");
-                      return;
-                  }
-                  if (ponerSkin(png) == 0) {
-                      avisar("Primero abre el juego una vez para que descargue sus texturas");
-                      return;
-                  }
-                  Files.write(new File(getFilesDir(), "skin.png").toPath(), png);
-                  avisar("Skin puesto. Toca JUGAR");
-                  recreate();
-              } catch (Exception e) { avisar("No se pudo poner el skin: " + e); }
-          }
-
-          int dp(int v)'''
-          cambiar(j, 'int dp(int v)', metodos)
-          cambiar(j, 'import java.io.*;', 'import java.io.*;\nimport android.widget.ImageView;')
+          dedoY = e.getY();''')
+          cambiar('new VistaSkin(this, b), new LinearLayout.LayoutParams(-1, dp(220))', 'new VistaSkin(this, b), new LinearLayout.LayoutParams(-1, dp(420))')
           s = open(j).read()
-          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.4', s))
+          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.6', s))
           g = 'app/build.gradle'
-          s = re.sub(r'versionCode \d+', 'versionCode 44', open(g).read())
-          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.4'", s))
+          s = re.sub(r'versionCode \d+', 'versionCode 46', open(g).read())
+          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.6'", s))
           PY
-          python3 v44b.py
+          python3 v46b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-4.4, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-4.6, path: app/build/outputs/apk/debug/app-debug.apk }

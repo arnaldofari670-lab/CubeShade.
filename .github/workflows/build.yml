@@ -13,120 +13,63 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
       - run: |
-          cat > v46c.py <<'PY'
+          cat > v47a.py <<'PY'
           import subprocess as sp, textwrap, re
           ruta = '.github/workflows/build.yml'
-          marca = 'python3 ' + 'v44b.py'
+          marca = 'python3 ' + 'v46d.py'
           for h in sp.check_output(['git','log','--format=%H','--',ruta], text=True).split():
               y = sp.check_output(['git','show',h+':'+ruta], text=True)
               if marca in y: break
           else:
-              raise SystemExit('No encuentro la 4.4')
+              raise SystemExit('No encuentro la 4.6')
           bloques = re.findall(r'      - run: \|\n(.*?)(?=\n      - |\Z)', y, re.S)
-          open('v46c.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
+          open('v47a.sh','w').write('\n'.join(textwrap.dedent(b) for b in bloques))
           PY
-          python3 v46c.py
-          bash -e v46c.sh
-          cat > v46d.py <<'PY'
+          python3 v47a.py
+          bash -e v47a.sh
+          cat > v47b.py <<'PY'
           import re
           j = 'app/src/main/java/com/lanzador/beta/MainActivity.java'
-          s = open(j).read()
-          a = s.index('ImageView v = new ImageView(this);')
-          fin = 'dp(128)));'
-          b = s.index(fin, a) + len(fin)
-          s = s[:a] + 'l.addView(new VistaSkin(this, b), new LinearLayout.LayoutParams(-1, dp(420)));' + s[b:]
-          vista = '''static class VistaSkin extends View {
-              final android.graphics.Bitmap piel;
-              final android.graphics.Paint pincel = new android.graphics.Paint();
-              final java.util.List<float[]> caras = new java.util.ArrayList<>();
-              float giro = 0.5f, inclinacion = 0.25f, dedoX, dedoY;
-
-              VistaSkin(Context c, android.graphics.Bitmap b) {
-                  super(c);
-                  piel = b;
-                  pincel.setFilterBitmap(false);
-              }
-
-              void caja(float x0, float y0, float z0, float x1, float y1, float z1, int u, int v, int w, int h, int d) {
-                  cara(new float[]{x0,y1,z1, x1,y1,z1, x0,y0,z1}, u + d, v + d, w, h, 0, 0, 1);
-                  cara(new float[]{x1,y1,z0, x0,y1,z0, x1,y0,z0}, u + d + w + d, v + d, w, h, 0, 0, -1);
-                  cara(new float[]{x0,y1,z0, x0,y1,z1, x0,y0,z0}, u, v + d, d, h, -1, 0, 0);
-                  cara(new float[]{x1,y1,z1, x1,y1,z0, x1,y0,z1}, u + d + w, v + d, d, h, 1, 0, 0);
-                  cara(new float[]{x0,y1,z0, x1,y1,z0, x0,y1,z1}, u + d, v, w, d, 0, 1, 0);
-                  cara(new float[]{x0,y0,z1, x1,y0,z1, x0,y0,z0}, u + d + w, v, w, d, 0, -1, 0);
-              }
-
-              float[] girar(float x, float y, float z) {
-                  float c = (float) Math.cos(giro), s = (float) Math.sin(giro);
-                  float nx = x * c + z * s, nz = z * c - x * s;
-                  float ci = (float) Math.cos(inclinacion), si = (float) Math.sin(inclinacion);
-                  return new float[]{nx, y * ci - nz * si, y * si + nz * ci};
-              }
-
-              void cara(float[] p, int u, int v, int w, int h, int nx, int ny, int nz) {
-                  if (girar(nx, ny, nz)[2] <= 0.01f) return;
-                  float esc = Math.min(getHeight() / 36f, getWidth() / 20f);
-                  float[] f = new float[12];
-                  float fondo = 0;
-                  for (int i = 0; i < 3; i++) {
-                      float[] q = girar(p[i * 3], p[i * 3 + 1] - 16, p[i * 3 + 2]);
-                      f[i * 2] = getWidth() / 2f + q[0] * esc;
-                      f[i * 2 + 1] = getHeight() / 2f - q[1] * esc;
-                      if (i > 0) fondo += q[2] / 2;
-                  }
-                  f[6] = fondo; f[7] = u; f[8] = v; f[9] = w; f[10] = h; f[11] = nx != 0 ? 1 : 0;
-                  caras.add(f);
-              }
-
-              @Override protected void onDraw(android.graphics.Canvas c) {
-                  caras.clear();
-                  boolean nuevo = piel.getHeight() == 64;
-                  caja(-4,24,-4, 4,32,4, 0,0, 8,8,8);
-                  caja(-4.4f,23.6f,-4.4f, 4.4f,32.4f,4.4f, 32,0, 8,8,8);
-                  caja(-4,12,-2, 4,24,2, 16,16, 8,12,4);
-                  caja(-8,12,-2, -4,24,2, 40,16, 4,12,4);
-                  caja(4,12,-2, 8,24,2, nuevo ? 32 : 40, nuevo ? 48 : 16, 4,12,4);
-                  caja(-4,0,-2, 0,12,2, 0,16, 4,12,4);
-                  caja(0,0,-2, 4,12,2, nuevo ? 16 : 0, nuevo ? 48 : 16, 4,12,4);
-                  caras.sort((a, b) -> Float.compare(a[6], b[6]));
-                  for (float[] f : caras) {
-                      int u = (int) f[7], v = (int) f[8], w = (int) f[9], h = (int) f[10];
-                      android.graphics.Matrix m = new android.graphics.Matrix();
-                      m.setPolyToPoly(new float[]{0,0, w,0, 0,h}, 0, f, 0, 3);
-                      pincel.setColorFilter(f[11] > 0 ? new android.graphics.LightingColorFilter(0xFFBBBBBB, 0) : null);
-                      c.save();
-                      c.concat(m);
-                      c.drawBitmap(piel, new android.graphics.Rect(u, v, u + w, v + h), new android.graphics.RectF(0, 0, w, h), pincel);
-                      c.restore();
-                  }
-              }
-
-              @Override public boolean onTouchEvent(android.view.MotionEvent e) {
-                  if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
-                      getParent().requestDisallowInterceptTouchEvent(true);
-                  if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                      giro += (e.getX() - dedoX) * 0.01f;
-                      inclinacion = Math.max(-1.2f, Math.min(1.2f, inclinacion + (e.getY() - dedoY) * 0.006f));
-                      invalidate();
-                  }
-                  dedoX = e.getX();
-                  dedoY = e.getY();
-                  return true;
-              }
+          def cambiar(a, b):
+              s = open(j).read()
+              assert a in s, a
+              open(j, 'w').write(s.replace(a, b, 1))
+          cambiar('l.addView(new VistaSkin(this, b), new LinearLayout.LayoutParams(-1, dp(420)));',
+              '''LinearLayout.LayoutParams centro2 = new LinearLayout.LayoutParams(-2, -2);
+                  centro2.gravity = Gravity.CENTER_HORIZONTAL;
+                  l.addView(new VistaSkin(this, b), centro2);''')
+          cambiar('void caja(float x0', '''@Override protected void onMeasure(int anchoSpec, int altoSpec) {
+              android.util.DisplayMetrics d = getResources().getDisplayMetrics();
+              boolean acostado = d.widthPixels > d.heightPixels;
+              int ancho = MeasureSpec.getSize(anchoSpec);
+              setMeasuredDimension((int) (ancho * (acostado ? 0.5f : 0.72f)),
+                  (int) (d.heightPixels * (acostado ? 0.5f : 0.38f)));
           }
 
-          int dp(int v)'''
-          assert 'int dp(int v)' in s
-          s = s.replace('int dp(int v)', vista, 1)
-          s = re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.6', s)
-          open(j, 'w').write(s)
+          void caja(float x0''')
+          cambiar('raiz.addView(arriba);', '''raiz.addView(arriba);
+              boolean acostado = getResources().getConfiguration().orientation == 2;
+              if (acostado) arriba.setVisibility(View.GONE);''')
+          cambiar('dp(58)', 'dp(acostado ? 42 : 58)')
+          cambiar('tabs[i].setOnClickListener(v -> {', 'tabs[i].setOnClickListener(v -> {\n            actual = n;')
+          cambiar('int dp(int v)', '''int actual;
+
+          @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+              super.onConfigurationChanged(c);
+              pestana = actual;
+              recreate();
+          }
+
+          int dp(int v)''')
+          s = open(j).read()
+          open(j, 'w').write(re.sub(r'de efectos · [0-9.]+', 'de efectos · 4.7', s))
           g = 'app/build.gradle'
-          s = re.sub(r'versionCode \d+', 'versionCode 46', open(g).read())
-          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.6'", s))
+          s = re.sub(r'versionCode \d+', 'versionCode 47', open(g).read())
+          open(g, 'w').write(re.sub(r"versionName '[0-9.]+'", "versionName '4.7'", s))
           PY
-          python3 v46d.py
+          python3 v47b.py
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: lanzador-beta, path: app/build/outputs/apk/debug/app-debug.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: CubeShade-4.6, path: app/build/outputs/apk/debug/app-debug.apk }
+        with: { name: CubeShade-4.7, path: app/build/outputs/apk/debug/app-debug.apk }
